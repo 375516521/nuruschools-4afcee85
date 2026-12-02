@@ -14,6 +14,11 @@ export const ROUTE_MODULE: Record<string, string> = {
   "/fees": "fees",
   "/library": "library",
   "/assets": "assets",
+  "/timetable": "academics",
+  "/timetable-settings": "academics",
+  "/homework": "academics",
+  "/exam-timetable": "academics", // <-- ADDED for Exam Timetable
+  "/e-learning": "academics", // <-- ADDED for E-Learning
 };
 
 import { SCHOOL_MODULES } from "./staff-modules";
@@ -81,7 +86,7 @@ export function useHoiAccess(userId?: string | null) {
 }
 
 /** Routes reserved for school administrators (super admin or Head of Institution). */
-export const ADMIN_ROUTES = ["/promotions", "/settings", "/teachers"];
+export const ADMIN_ROUTES = ["/promotions", "/settings", "/teachers", "/timetable-settings", "/exam-timetable"];
 
 export function canUseRoute(
   route: string,
