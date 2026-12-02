@@ -54,7 +54,7 @@ import { ksh, KARLI } from "@/lib/karli";
 import { SchoolLetterhead, DocFooter, type SchoolInfo } from "@/components/SchoolLetterhead";
 import { logAudit } from "@/lib/audit";
 import { sendStkPush } from "@/lib/mpesa.functions";
-import { recordManualSplitPayment } from "@/lib/family.functions";
+import { splitManualPayment } from "@/lib/family.functions";
 
 export const Route = createFileRoute("/_authenticated/fees")({
   component: FeesPage,
