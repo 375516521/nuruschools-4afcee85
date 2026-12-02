@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getMonthlyPayroll,
+  getMyPayslip,
   saveStaffSalary,
   togglePayrollPaid,
   getSchoolExpensesList,
@@ -78,18 +79,93 @@ export default function PayrollPage() {
   const profile = (session as any)?.profile;
   const school = (session as any)?.school;
   const schoolId = profile?.school_id as string | undefined;
+  const roles = ((session as any)?.roles ?? []) as string[];
+  const isSuperOrHoi = roles.includes("superadmin") || roles.includes("hoi");
+  const isTeacherOnly = roles.includes("teacher") && !isSuperOrHoi;
+
+  const { data: myPayslip, isLoading: isLoadingMyPayslip } = useQuery({
+    queryKey: ["my-payslip", schoolId, selectedMonth],
+    queryFn: () => getMyPayslip({ data: { school_id: schoolId as string, month: selectedMonth } }),
+    enabled: !!schoolId && isTeacherOnly,
+  });
 
   const { data: payroll = [], isLoading: isLoadingPayroll } = useQuery({
     queryKey: ["payroll", schoolId, selectedMonth],
     queryFn: () => getMonthlyPayroll({ data: { school_id: schoolId as string, month: selectedMonth } }),
-    enabled: !!schoolId,
+    enabled: !!schoolId && !isTeacherOnly,
   });
 
   const { data: expenses = [], isLoading: isLoadingExpenses } = useQuery({
     queryKey: ["general-expenses", schoolId],
     queryFn: () => getSchoolExpensesList({ data: { school_id: schoolId as string } }),
-    enabled: !!schoolId,
+    enabled: !!schoolId && !isTeacherOnly,
   });
+
+  // --- TEACHER ONLY VIEW ---
+  if (isTeacherOnly) {
+    const gross = Number(myPayslip?.basic_salary || 0) + Number(myPayslip?.allowances || 0);
+    const totalDeductions =
+      Number(myPayslip?.deduction_nssf || 0) +
+      Number((myPayslip as any)?.deduction_sha || 0) +
+      Number(myPayslip?.deduction_paye || 0) +
+      Number(myPayslip?.other_deductions || 0);
+    return (
+      <AppShell title="My Payslip">
+        <div className="space-y-6 max-w-2xl mx-auto">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="text-sm text-muted-foreground">Your payslip for the selected month. Only you can see this.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Label htmlFor="month-select" className="text-xs font-semibold uppercase">Month:</Label>
+              <Input id="month-select" type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="w-44" />
+            </div>
+          </div>
+
+          {isLoadingMyPayslip ? (
+            <Card><CardContent className="py-10 text-center text-muted-foreground">Loading your payslip...</CardContent></Card>
+          ) : !myPayslip ? (
+            <Card><CardContent className="py-10 text-center text-muted-foreground">No payslip found for {selectedMonth}. Please contact the school office.</CardContent></Card>
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle>{myPayslip.staff_name}</CardTitle>
+                <CardDescription>{myPayslip.staff_title} · {myPayslip.phone || "No phone"} · Month: {selectedMonth}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">Status</span>
+                  <Badge variant={myPayslip.status === "paid" ? "default" : "outline"} className={myPayslip.status === "paid" ? "bg-emerald-600" : "border-amber-500 text-amber-600"}>
+                    {myPayslip.status === "paid" ? "Paid" : "Unpaid"}
+                  </Badge>
+                </div>
+                <div className="border-t pt-3 space-y-2 text-sm">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Earnings</p>
+                  <div className="flex justify-between"><span>Basic Salary</span><span>KES {Number(myPayslip.basic_salary).toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span>Allowances</span><span className="text-emerald-600">+ KES {Number(myPayslip.allowances).toLocaleString()}</span></div>
+                  <div className="flex justify-between font-semibold border-t pt-2"><span>Gross Pay</span><span>KES {gross.toLocaleString()}</span></div>
+                </div>
+                <div className="border-t pt-3 space-y-2 text-sm">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Deductions</p>
+                  <div className="flex justify-between text-rose-600"><span>NSSF</span><span>- KES {Number(myPayslip.deduction_nssf).toLocaleString()}</span></div>
+                  <div className="flex justify-between text-rose-600"><span>SHA</span><span>- KES {Number((myPayslip as any).deduction_sha || 0).toLocaleString()}</span></div>
+                  <div className="flex justify-between text-rose-600"><span>PAYE</span><span>- KES {Number(myPayslip.deduction_paye).toLocaleString()}</span></div>
+                  <div className="flex justify-between text-rose-600"><span>Other Deductions</span><span>- KES {Number(myPayslip.other_deductions).toLocaleString()}</span></div>
+                  <div className="flex justify-between font-semibold border-t pt-2"><span>Total Deductions</span><span>- KES {totalDeductions.toLocaleString()}</span></div>
+                </div>
+                <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-4 flex justify-between items-center">
+                  <span className="font-bold">NET PAY</span>
+                  <span className="text-2xl font-bold text-emerald-600">KES {Number(myPayslip.net_pay).toLocaleString()}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">Payment method: {myPayslip.payment_method || "-"} {myPayslip.paid_at ? `· Paid on ${new Date(myPayslip.paid_at).toLocaleDateString()}` : ""}</p>
+                <Button className="w-full" onClick={() => window.print()}><Printer className="w-4 h-4 mr-2" /> Print Payslip</Button>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </AppShell>
+    );
+  }
 
   const saveSalaryMutation = useMutation({
     mutationFn: (values: any) =>
@@ -101,7 +177,7 @@ export default function PayrollPage() {
           basic_salary: Number(values.basic_salary),
           allowances: Number(values.allowances || 0),
           deduction_nssf: Number(values.deduction_nssf || 0),
-          deduction_nhif: Number(values.deduction_nhif || 0),
+          deduction_sha: Number(values.deduction_sha || values.deduction_nhif || 0),
           deduction_paye: Number(values.deduction_paye || 0),
           other_deductions: Number(values.other_deductions || 0),
           payment_method: values.payment_method,
@@ -171,7 +247,7 @@ export default function PayrollPage() {
   function printPayrollRegister() {
     const w = window.open("", "_blank");
     if (!w) return;
-    const rows = payroll.map((p) => `<tr><td>${p.staff_name}</td><td>${p.staff_title || ""}</td><td style="text-align:right">${p.basic_salary.toLocaleString()}</td><td style="text-align:right">${p.allowances.toLocaleString()}</td><td style="text-align:right">${(p.deduction_nssf + p.deduction_nhif + p.deduction_paye + p.other_deductions).toLocaleString()}</td><td style="text-align:right"><b>${p.net_pay.toLocaleString()}</b></td><td>${p.status}</td></tr>`).join("");
+    const rows = payroll.map((p) => `<tr><td>${p.staff_name}</td><td>${p.staff_title || ""}</td><td style="text-align:right">${p.basic_salary.toLocaleString()}</td><td style="text-align:right">${p.allowances.toLocaleString()}</td><td style="text-align:right">${(p.deduction_nssf + p.deduction_sha + p.deduction_paye + p.other_deductions).toLocaleString()}</td><td style="text-align:right"><b>${p.net_pay.toLocaleString()}</b></td><td>${p.status}</td></tr>`).join("");
     w.document.write(`<html><head><title>Payroll Register ${selectedMonth}</title><style>body{font-family:Arial;padding:20px} table{width:100%;border-collapse:collapse} th,td{border:1px solid #000;padding:6px;font-size:12px} h2{text-align:center}</style></head><body><h2>${(school as any)?.name || "School"} - Monthly Payroll Register</h2><p style="text-align:center">Month: ${selectedMonth} | Total: KES ${totalPayroll.toLocaleString()}</p><table><thead><tr><th>Staff</th><th>Title</th><th>Basic</th><th>Allowances</th><th>Total Deductions</th><th>Net Pay</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);
     w.document.close();
     w.print();
@@ -206,10 +282,10 @@ export default function PayrollPage() {
 
           <TabsContent value="payroll" className="space-y-4">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between"><div><CardTitle>Staff Salary Roll ({selectedMonth})</CardTitle><CardDescription>Basic salaries, NHIF, NSSF, PAYE, and Net Pay calculation.</CardDescription></div></CardHeader>
+              <CardHeader className="flex flex-row items-center justify-between"><div><CardTitle>Staff Salary Roll ({selectedMonth})</CardTitle><CardDescription>Basic salaries, SHA, NSSF, PAYE, and Net Pay calculation.</CardDescription></div></CardHeader>
               <CardContent className="overflow-x-auto">
                 <Table>
-                  <TableHeader><TableRow><TableHead>Staff Member</TableHead><TableHead className="text-right">Basic</TableHead><TableHead className="text-right">Allowances</TableHead><TableHead className="text-right">NSSF / NHIF / PAYE</TableHead><TableHead className="text-right font-bold">Net Pay</TableHead><TableHead className="text-center">Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
+                  <TableHeader><TableRow><TableHead>Staff Member</TableHead><TableHead className="text-right">Basic</TableHead><TableHead className="text-right">Allowances</TableHead><TableHead className="text-right">NSSF / SHA / PAYE</TableHead><TableHead className="text-right font-bold">Net Pay</TableHead><TableHead className="text-center">Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                   <TableBody>
                     {isLoadingPayroll ? (
                       <TableRow><TableCell colSpan={7} className="text-center py-6 text-muted-foreground">Loading payroll records...</TableCell></TableRow>
@@ -221,7 +297,7 @@ export default function PayrollPage() {
                           <TableCell><p className="font-semibold">{item.staff_name}</p><p className="text-xs text-muted-foreground">{item.staff_title} · {item.phone || "No phone"}</p></TableCell>
                           <TableCell className="text-right font-mono">KES {item.basic_salary.toLocaleString()}</TableCell>
                           <TableCell className="text-right font-mono text-emerald-600">+KES {item.allowances.toLocaleString()}</TableCell>
-                          <TableCell className="text-right font-mono text-rose-600">-KES {(item.deduction_nssf + item.deduction_nhif + item.deduction_paye + item.other_deductions).toLocaleString()}</TableCell>
+                          <TableCell className="text-right font-mono text-rose-600">-KES {(item.deduction_nssf + item.deduction_sha + item.deduction_paye + item.other_deductions).toLocaleString()}</TableCell>
                           <TableCell className="text-right font-mono font-bold text-base">KES {item.net_pay.toLocaleString()}</TableCell>
                           <TableCell className="text-center">
                             <Button size="sm" variant={item.status === "paid" ? "default" : "outline"} className={item.status === "paid" ? "bg-emerald-600 hover:bg-emerald-700" : "border-amber-500 text-amber-600"} onClick={() => togglePaidMutation.mutate(item)} disabled={togglePaidMutation.isPending}>
@@ -286,7 +362,7 @@ export default function PayrollPage() {
                   <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">Kenyan Statutory Deductions</p>
                   <div className="grid grid-cols-3 gap-2">
                     <div><Label className="text-xs">NSSF</Label><Input type="number" value={editingItem.deduction_nssf} onChange={(e) => setEditingItem({ ...editingItem, deduction_nssf: Number(e.target.value) })} /></div>
-                    <div><Label className="text-xs">NHIF / SHIF</Label><Input type="number" value={editingItem.deduction_nhif} onChange={(e) => setEditingItem({ ...editingItem, deduction_nhif: Number(e.target.value) })} /></div>
+                    <div><Label className="text-xs">SHA</Label><Input type="number" value={editingItem.deduction_sha} onChange={(e) => setEditingItem({ ...editingItem, deduction_sha: Number(e.target.value) })} /></div>
                     <div><Label className="text-xs">PAYE</Label><Input type="number" value={editingItem.deduction_paye} onChange={(e) => setEditingItem({ ...editingItem, deduction_paye: Number(e.target.value) })} /></div>
                   </div>
                 </div>
@@ -313,7 +389,7 @@ export default function PayrollPage() {
                 <div className="flex justify-between"><span>Basic Salary</span><span>KES {payslipItem.basic_salary.toLocaleString()}</span></div>
                 <div className="flex justify-between"><span>Allowances</span><span>+ KES {payslipItem.allowances.toLocaleString()}</span></div>
                 <div className="flex justify-between text-rose-600"><span>NSSF</span><span>- KES {payslipItem.deduction_nssf.toLocaleString()}</span></div>
-                <div className="flex justify-between text-rose-600"><span>NHIF / SHIF</span><span>- KES {payslipItem.deduction_nhif.toLocaleString()}</span></div>
+                <div className="flex justify-between text-rose-600"><span>SHA</span><span>- KES {payslipItem.deduction_sha.toLocaleString()}</span></div>
                 <div className="flex justify-between text-rose-600"><span>PAYE</span><span>- KES {payslipItem.deduction_paye.toLocaleString()}</span></div>
                 <div className="flex justify-between text-rose-600"><span>Other Deductions</span><span>- KES {payslipItem.other_deductions.toLocaleString()}</span></div>
                 <div className="flex justify-between font-bold border-t pt-2"><span>NET PAY</span><span>KES {payslipItem.net_pay.toLocaleString()}</span></div>
