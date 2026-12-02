@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Users, IdCard, ClipboardList, Wallet, Settings,
   LogOut, GraduationCap, Menu, FileText, ShieldCheck,
   CalendarCheck, BookOpen, Boxes, DollarSign, BarChart3, UserCog,
-  WifiOff, Wifi
+  WifiOff, Wifi, CalendarDays, NotebookPen, FileClock, Settings2, LibraryBig
 } from "lucide-react";
 import { useState, useEffect, type ReactNode } from "react";
 
@@ -30,6 +30,11 @@ const NAV = [
   { to: "/marks", label: "Exams & Marks", icon: ClipboardList },
   { to: "/exams", label: "Exam Analytics", icon: BarChart3 },
   { to: "/reports", label: "Report Cards", icon: FileText },
+  { to: "/timetable", label: "Class Timetable", icon: CalendarDays },
+  { to: "/exam-timetable", label: "Exam Timetable", icon: FileClock },
+  { to: "/timetable-settings", label: "Timetable Settings", icon: Settings2 },
+  { to: "/homework", label: "Homework", icon: NotebookPen },
+  { to: "/e-learning", label: "E-Learning", icon: LibraryBig },
   { to: "/fees", label: "Fees & Finance", icon: Wallet },
   { to: "/library", label: "Library", icon: BookOpen },
   { to: "/assets", label: "Assets", icon: Boxes },
@@ -270,4 +275,4 @@ export function AppShell({ title, subtitle, actions, children }: {
       </div>
     </div>
   );
-}
+    }
