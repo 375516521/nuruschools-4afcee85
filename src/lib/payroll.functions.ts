@@ -236,3 +236,61 @@ export const addGeneralExpense = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return created;
   });
+
+// 5. NEW: Teacher's own payslip - only logged-in user, secured by userId
+export const getMyPayslip = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ school_id: z.string().uuid(), month: z.string() }).parse(input)
+  )
+  .handler(async ({ data, context }) => {
+    const userId = context.userId;
+
+    // 1. Get staff profile
+    const { data: staff, error: staffError } = await context.supabase
+      .from("profiles")
+      .select("id, full_name, title, phone")
+      .eq("id", userId)
+      .eq("school_id", data.school_id)
+      .maybeSingle();
+
+    if (staffError) throw new Error(staffError.message);
+    if (!staff) return null;
+
+    // 2. Get this month's payroll record
+    const { data: rec, error: recError } = await (context.supabase as any)
+      .from("payroll_records")
+      .select("*")
+      .eq("school_id", data.school_id)
+      .eq("staff_id", userId)
+      .eq("month", data.month)
+      .maybeSingle();
+
+    if (recError) throw new Error(recError.message);
+
+    const basicSalary = Number(rec?.basic_salary || 0);
+    const allowances = Number(rec?.allowances || 0);
+    const nssf = Number(rec?.deduction_nssf || 0);
+    const nhif = Number(rec?.deduction_nhif || 0);
+    const paye = Number(rec?.deduction_paye || 0);
+    const other = Number(rec?.other_deductions || 0);
+    const netPay = Number(rec?.net_pay || (basicSalary + allowances - (nssf + nhif + paye + other)));
+
+    return {
+      id: rec?.id,
+      staff_id: staff.id,
+      staff_name: staff.full_name,
+      staff_title: staff.title || "Teacher",
+      phone: staff.phone,
+      basic_salary: basicSalary,
+      allowances,
+      deduction_nssf: nssf,
+      deduction_nhif: nhif,
+      deduction_paye: paye,
+      other_deductions: other,
+      net_pay: netPay,
+      status: (rec?.status as "paid" | "unpaid") || "unpaid",
+      payment_method: (rec?.payment_method as any) || "bank",
+      paid_at: rec?.paid_at,
+    };
+  });
