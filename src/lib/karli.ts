@@ -14,9 +14,30 @@ export const GRADING_SCALE = [
   { code: "BE", label: "Below Expectation", min: 0, max: 29 },
 ] as const;
 
+type GradeBand = { code: string; label: string; min: number; max: number; remark?: string };
+
+export function gradeBandForPercentage(
+  score: number,
+  scale: readonly GradeBand[] = GRADING_SCALE,
+): GradeBand | null {
+  if (!Number.isFinite(score) || score < 0 || score > 100) return null;
+
+  const sorted = [...(scale ?? GRADING_SCALE)].sort((a, b) => b.min - a.min);
+  for (let index = 0; index < sorted.length; index += 1) {
+    const band = sorted[index];
+    if (!band || score < band.min) continue;
+
+    const nextHigher = sorted[index - 1];
+    const upperExclusive = Math.min(band.max + 1, nextHigher?.min ?? band.max + 1);
+    return score < upperExclusive ? band : null;
+  }
+
+  return null;
+}
+
 export function scoreToLevel(score: number | null | undefined): string {
   if (score === null || score === undefined || Number.isNaN(score)) return "-";
-  const band = GRADING_SCALE.find((g) => score >= g.min && score <= g.max);
+  const band = gradeBandForPercentage(score);
   return band?.code ?? "-";
 }
 

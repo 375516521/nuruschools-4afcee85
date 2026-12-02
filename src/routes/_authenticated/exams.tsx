@@ -46,11 +46,6 @@ type MarkRow = {
   subjects?: { name: string } | null;
 };
 
-function mean(xs: number[]) {
-  if (!xs.length) return null;
-  return Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10;
-}
-
 function ExamsPage() {
   const { data: session } = useSession();
   const schoolId = (session?.profile as { school_id?: string } | null)?.school_id ?? null;
@@ -275,33 +270,53 @@ function ExamsPage() {
 
   const analytics = useMemo(() => {
     const rows = (marks ?? []).filter((m) => m.score !== null);
-    const bySubject = new Map<string, number[]>();
-    const byStudent = new Map<string, { name: string; adm: string; scores: number[] }>();
-    const byExam = new Map<string, number[]>();
+    const bySubject = new Map<string, { sum: number; count: number }>();
+    const byStudent = new Map<string, { name: string; adm: string; sum: number; count: number }>();
+    const byExam = new Map<string, { sum: number; count: number }>();
+    let overallSum = 0;
     for (const m of rows) {
       const s = Number(m.score);
       const subj = m.subjects?.name ?? "Subject";
-      bySubject.set(subj, [...(bySubject.get(subj) ?? []), s]);
-      byExam.set(m.exam_id, [...(byExam.get(m.exam_id) ?? []), s]);
+      const subjectTotals = bySubject.get(subj) ?? { sum: 0, count: 0 };
+      subjectTotals.sum += s;
+      subjectTotals.count += 1;
+      bySubject.set(subj, subjectTotals);
+
+      const examTotals = byExam.get(m.exam_id) ?? { sum: 0, count: 0 };
+      examTotals.sum += s;
+      examTotals.count += 1;
+      byExam.set(m.exam_id, examTotals);
+
       const st = byStudent.get(m.student_id) ?? {
         name: `${m.students?.first_name ?? ""} ${m.students?.last_name ?? ""}`.trim(),
         adm: m.students?.adm_no ?? "",
-        scores: [],
+        sum: 0,
+        count: 0,
       };
-      st.scores.push(s);
+      st.sum += s;
+      st.count += 1;
       byStudent.set(m.student_id, st);
+      overallSum += s;
     }
     const learners = [...byStudent.values()]
-      .map((s) => ({ ...s, mean: mean(s.scores) ?? 0 }))
+      .map((s) => ({ ...s, mean: Math.round((s.sum / s.count) * 10) / 10 }))
       .sort((a, b) => b.mean - a.mean);
     const subjects = [...bySubject.entries()]
-      .map(([name, xs]) => ({ name, mean: mean(xs) ?? 0, entries: xs.length }))
+      .map(([name, totals]) => ({
+        name,
+        mean: Math.round((totals.sum / totals.count) * 10) / 10,
+        entries: totals.count,
+      }))
       .sort((a, b) => b.mean - a.mean);
     const trend = gradeExams
-      .map((e) => ({ name: e.name, mean: mean(byExam.get(e.id) ?? []) }))
-      .filter((t) => t.mean !== null);
+      .flatMap((e) => {
+        const totals = byExam.get(e.id);
+        return totals
+          ? [{ name: e.name, mean: Math.round((totals.sum / totals.count) * 10) / 10 }]
+          : [];
+      });
     return {
-      overall: mean(rows.map((m) => Number(m.score))),
+      overall: rows.length ? Math.round((overallSum / rows.length) * 10) / 10 : null,
       entries: rows.length,
       learners,
       subjects,

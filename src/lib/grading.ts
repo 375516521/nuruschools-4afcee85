@@ -1,4 +1,4 @@
-import { GRADING_SCALE } from "@/lib/karli";
+import { GRADING_SCALE, gradeBandForPercentage } from "@/lib/karli";
 
 export type GradeBand = { code: string; label: string; min: number; max: number; remark?: string };
 
@@ -29,7 +29,7 @@ export function bandFor(
 ): GradeBand | null {
   if (score === null || score === undefined || Number.isNaN(score)) return null;
   const pct = outOf > 0 ? (Number(score) / outOf) * 100 : Number(score);
-  return scale.find((b) => pct >= b.min && pct <= b.max) ?? scale[scale.length - 1] ?? null;
+  return gradeBandForPercentage(pct, scale);
 }
 
 export function levelCode(

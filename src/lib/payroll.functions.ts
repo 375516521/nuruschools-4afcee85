@@ -154,7 +154,7 @@ export const togglePayrollPaid = createServerFn({ method: "POST" })
             category: "Salaries & Wages",
             amount: data.net_pay,
             payment_method: data.payment_method,
-            spent_on: new Date().toISOString().split("T")[0],
+            spent_on: new Date().toISOString().slice(0, 10),
             description: `Salary: ${data.staff_name} (${data.month})`,
             created_by: context.userId,
           })

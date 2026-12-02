@@ -1,4 +1,5 @@
 # Staff accounts
+- [x] Fix decimal CBE grade-band boundaries and remove quadratic scans from report and exam calculations; verify payroll date/type issue.
 - [ ] Finish and verify teacher creation and editable modules, classes and subjects for super admin and HOI.
 - [ ] Verify super admin HOI creation and school assignment.
 - [ ] Check Users & Accounts after staff account checks.

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Printer, FileText, Trophy, Download } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -150,16 +150,37 @@ function ReportsPage() {
         (rolesRes.data ?? []).filter((r) => r.role === "hoi").map((r) => r.user_id),
       );
       const profiles = profileRes.data ?? [];
+      const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+      const classTeachersByGrade = new Map<
+        string,
+        { firstUserId: string | null; defaultUserId: string | null; byStream: Map<string, string> }
+      >();
+      for (const assignment of ctRes.data ?? []) {
+        const group = classTeachersByGrade.get(assignment.grade_id) ?? {
+          firstUserId: null,
+          defaultUserId: null,
+          byStream: new Map<string, string>(),
+        };
+        group.firstUserId ??= assignment.teacher_user_id;
+        if (assignment.stream_id) {
+          if (!group.byStream.has(assignment.stream_id)) {
+            group.byStream.set(assignment.stream_id, assignment.teacher_user_id);
+          }
+        } else {
+          group.defaultUserId ??= assignment.teacher_user_id;
+        }
+        classTeachersByGrade.set(assignment.grade_id, group);
+      }
       return {
         hoi: profiles.find((p) => hoiIds.has(p.id) && p.signature_url) ?? null,
-        me: profiles.find((p) => p.id === session?.user?.id) ?? null,
+        me: profilesById.get(session?.user?.id ?? "") ?? null,
         classTeacher: (gid?: string | null, sid?: string | null) => {
-          const rows = (ctRes.data ?? []).filter((c) => c.grade_id === gid);
-          const hit =
-            rows.find((c) => sid && c.stream_id === sid) ??
-            rows.find((c) => !c.stream_id) ??
-            rows[0];
-          return hit ? (profiles.find((p) => p.id === hit.teacher_user_id) ?? null) : null;
+          const group = gid ? classTeachersByGrade.get(gid) : undefined;
+          const teacherId =
+            (sid ? group?.byStream.get(sid) : undefined) ??
+            group?.defaultUserId ??
+            group?.firstUserId;
+          return teacherId ? (profilesById.get(teacherId) ?? null) : null;
         },
       };
     },
@@ -229,16 +250,33 @@ function ReportsPage() {
 
   const shown = (students ?? []).filter((s) => studentId === "all" || s.id === studentId);
 
-  const merit = (students ?? [])
-    .map((s) => {
-      const rows = (marks ?? []).filter((m) => m.student_id === s.id);
-      const nums = rows.map((r) => Number(r.score ?? 0)).filter((n) => !Number.isNaN(n));
-      const mean = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
-      const total = nums.reduce((a, b) => a + b, 0);
-      return { s, mean, total, count: nums.length };
-    })
-    .filter((r) => r.count > 0)
-    .sort((a, b) => (b.mean ?? 0) - (a.mean ?? 0));
+  const marksByStudent = useMemo(() => {
+    const index = new Map<string, MarkRow[]>();
+    for (const mark of marks ?? []) {
+      const studentMarks = index.get(mark.student_id) ?? [];
+      studentMarks.push(mark);
+      index.set(mark.student_id, studentMarks);
+    }
+    return index;
+  }, [marks]);
+
+  const merit = useMemo(
+    () =>
+      (students ?? [])
+        .flatMap((s) => {
+          let total = 0;
+          let count = 0;
+          for (const row of marksByStudent.get(s.id) ?? []) {
+            const score = Number(row.score ?? 0);
+            if (Number.isNaN(score)) continue;
+            total += score;
+            count += 1;
+          }
+          return count > 0 ? [{ s, mean: total / count, total, count }] : [];
+        })
+        .sort((a, b) => (b.mean ?? 0) - (a.mean ?? 0)),
+    [students, marksByStudent],
+  );
 
   function exportMerit() {
     const header = ["Position", "Admission", "Student ID", "Learner", "Stream", "Total", "Mean", "Level"];
@@ -268,7 +306,7 @@ function ReportsPage() {
   }
 
   function cardFor(sid: string) {
-    const rows = (marks ?? []).filter((m) => m.student_id === sid);
+    const rows = marksByStudent.get(sid) ?? [];
     const bySubject = new Map<
       string,
       { name: string; scores: { exam: string; score: number | null }[] }

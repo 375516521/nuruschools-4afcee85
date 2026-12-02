@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ParentRouteImport } from './routes/parent'
-import { Route as PayrollRouteImport } from './routes/payroll'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAssetsRouteImport } from './routes/_authenticated/assets'
 import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authenticated/attendance'
@@ -23,6 +22,7 @@ import { Route as AuthenticatedFeesRouteImport } from './routes/_authenticated/f
 import { Route as AuthenticatedIdCardsRouteImport } from './routes/_authenticated/id-cards'
 import { Route as AuthenticatedLibraryRouteImport } from './routes/_authenticated/library'
 import { Route as AuthenticatedMarksRouteImport } from './routes/_authenticated/marks'
+import { Route as AuthenticatedPayrollRouteImport } from './routes/_authenticated/payroll'
 import { Route as AuthenticatedPromotionsRouteImport } from './routes/_authenticated/promotions'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
@@ -49,11 +49,6 @@ const AuthRoute = AuthRouteImport.update({
 const ParentRoute = ParentRouteImport.update({
   id: '/parent',
   path: '/parent',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PayrollRoute = PayrollRouteImport.update({
-  id: '/payroll',
-  path: '/payroll',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -99,6 +94,11 @@ const AuthenticatedLibraryRoute = AuthenticatedLibraryRouteImport.update({
 const AuthenticatedMarksRoute = AuthenticatedMarksRouteImport.update({
   id: '/marks',
   path: '/marks',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPayrollRoute = AuthenticatedPayrollRouteImport.update({
+  id: '/payroll',
+  path: '/payroll',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedPromotionsRoute = AuthenticatedPromotionsRouteImport.update({
@@ -147,7 +147,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/parent': typeof ParentRoute
-  '/payroll': typeof PayrollRoute
   '/reset-password': typeof ResetPasswordRoute
   '/assets': typeof AuthenticatedAssetsRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
@@ -157,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/id-cards': typeof AuthenticatedIdCardsRoute
   '/library': typeof AuthenticatedLibraryRoute
   '/marks': typeof AuthenticatedMarksRoute
+  '/payroll': typeof AuthenticatedPayrollRoute
   '/promotions': typeof AuthenticatedPromotionsRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -170,7 +170,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/parent': typeof ParentRoute
-  '/payroll': typeof PayrollRoute
   '/reset-password': typeof ResetPasswordRoute
   '/assets': typeof AuthenticatedAssetsRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
@@ -180,6 +179,7 @@ export interface FileRoutesByTo {
   '/id-cards': typeof AuthenticatedIdCardsRoute
   '/library': typeof AuthenticatedLibraryRoute
   '/marks': typeof AuthenticatedMarksRoute
+  '/payroll': typeof AuthenticatedPayrollRoute
   '/promotions': typeof AuthenticatedPromotionsRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -195,7 +195,6 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/parent': typeof ParentRoute
-  '/payroll': typeof PayrollRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/assets': typeof AuthenticatedAssetsRoute
   '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
@@ -205,6 +204,7 @@ export interface FileRoutesById {
   '/_authenticated/id-cards': typeof AuthenticatedIdCardsRoute
   '/_authenticated/library': typeof AuthenticatedLibraryRoute
   '/_authenticated/marks': typeof AuthenticatedMarksRoute
+  '/_authenticated/payroll': typeof AuthenticatedPayrollRoute
   '/_authenticated/promotions': typeof AuthenticatedPromotionsRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -220,7 +220,6 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/parent'
-    | '/payroll'
     | '/reset-password'
     | '/assets'
     | '/attendance'
@@ -230,6 +229,7 @@ export interface FileRouteTypes {
     | '/id-cards'
     | '/library'
     | '/marks'
+    | '/payroll'
     | '/promotions'
     | '/reports'
     | '/settings'
@@ -243,7 +243,6 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/parent'
-    | '/payroll'
     | '/reset-password'
     | '/assets'
     | '/attendance'
@@ -253,6 +252,7 @@ export interface FileRouteTypes {
     | '/id-cards'
     | '/library'
     | '/marks'
+    | '/payroll'
     | '/promotions'
     | '/reports'
     | '/settings'
@@ -267,7 +267,6 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/parent'
-    | '/payroll'
     | '/reset-password'
     | '/_authenticated/assets'
     | '/_authenticated/attendance'
@@ -277,6 +276,7 @@ export interface FileRouteTypes {
     | '/_authenticated/id-cards'
     | '/_authenticated/library'
     | '/_authenticated/marks'
+    | '/_authenticated/payroll'
     | '/_authenticated/promotions'
     | '/_authenticated/reports'
     | '/_authenticated/settings'
@@ -292,7 +292,6 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ParentRoute: typeof ParentRoute
-  PayrollRoute: typeof PayrollRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   VerifyAdmRoute: typeof VerifyAdmRoute
   ApiPublicMpesaCallbackSchoolIdRoute: typeof ApiPublicMpesaCallbackSchoolIdRoute
@@ -326,13 +325,6 @@ declare module '@tanstack/react-router' {
       path: '/parent'
       fullPath: '/parent'
       preLoaderRoute: typeof ParentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/payroll': {
-      id: '/payroll'
-      path: '/payroll'
-      fullPath: '/payroll'
-      preLoaderRoute: typeof PayrollRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -396,6 +388,13 @@ declare module '@tanstack/react-router' {
       path: '/marks'
       fullPath: '/marks'
       preLoaderRoute: typeof AuthenticatedMarksRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/payroll': {
+      id: '/_authenticated/payroll'
+      path: '/payroll'
+      fullPath: '/payroll'
+      preLoaderRoute: typeof AuthenticatedPayrollRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/promotions': {
@@ -466,6 +465,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedIdCardsRoute: typeof AuthenticatedIdCardsRoute
   AuthenticatedLibraryRoute: typeof AuthenticatedLibraryRoute
   AuthenticatedMarksRoute: typeof AuthenticatedMarksRoute
+  AuthenticatedPayrollRoute: typeof AuthenticatedPayrollRoute
   AuthenticatedPromotionsRoute: typeof AuthenticatedPromotionsRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
@@ -483,6 +483,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedIdCardsRoute: AuthenticatedIdCardsRoute,
   AuthenticatedLibraryRoute: AuthenticatedLibraryRoute,
   AuthenticatedMarksRoute: AuthenticatedMarksRoute,
+  AuthenticatedPayrollRoute: AuthenticatedPayrollRoute,
   AuthenticatedPromotionsRoute: AuthenticatedPromotionsRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
@@ -499,7 +500,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ParentRoute: ParentRoute,
-  PayrollRoute: PayrollRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   VerifyAdmRoute: VerifyAdmRoute,
   ApiPublicMpesaCallbackSchoolIdRoute: ApiPublicMpesaCallbackSchoolIdRoute,

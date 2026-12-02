@@ -68,7 +68,7 @@ export default function PayrollPage() {
   const [expenseForm, setExpenseForm] = useState({
     category: "Utilities & Electricity",
     amount: "",
-    spent_on: new Date().toISOString().split("T")[0],
+    spent_on: new Date().toISOString().slice(0, 10),
     payment_method: "bank" as const,
     description: "",
   });
@@ -155,7 +155,7 @@ export default function PayrollPage() {
       setExpenseForm({
         category: "Utilities & Electricity",
         amount: "",
-        spent_on: new Date().toISOString().split("T")[0],
+        spent_on: new Date().toISOString().slice(0, 10),
         payment_method: "bank",
         description: "",
       });
@@ -308,8 +308,7 @@ export default function PayrollPage() {
             <DialogContent className="max-w-md">
               <DialogHeader><DialogTitle>Payslip - {payslipItem.staff_name}</DialogTitle></DialogHeader>
               <div className="space-y-2 text-sm">
-                {/* Cast to any so it builds whether SchoolLetterhead requires documentTitle or not */}
-                <SchoolLetterhead {...({ school: school, documentTitle: "STAFF PAYSLIP" } as any)} />
+                <SchoolLetterhead school={school} documentTitle="STAFF PAYSLIP" />
                 <p className="text-center font-bold">Month: {selectedMonth}</p>
                 <div className="flex justify-between"><span>Basic Salary</span><span>KES {payslipItem.basic_salary.toLocaleString()}</span></div>
                 <div className="flex justify-between"><span>Allowances</span><span>+ KES {payslipItem.allowances.toLocaleString()}</span></div>
