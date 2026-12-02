@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Users, IdCard, ClipboardList, Wallet, Settings,
   LogOut, GraduationCap, Menu, FileText, ShieldCheck,
   CalendarCheck, BookOpen, Boxes, DollarSign, BarChart3, UserCog,
-  WifiOff, Wifi, CalendarDays, NotebookPen, FileClock, Settings2, LibraryBig
+  WifiOff, Wifi, CalendarDays, NotebookPen, Settings2
 } from "lucide-react";
 import { useState, useEffect, type ReactNode } from "react";
 
@@ -31,10 +31,8 @@ const NAV = [
   { to: "/exams", label: "Exam Analytics", icon: BarChart3 },
   { to: "/reports", label: "Report Cards", icon: FileText },
   { to: "/timetable", label: "Class Timetable", icon: CalendarDays },
-  { to: "/exam-timetable", label: "Exam Timetable", icon: FileClock },
   { to: "/timetable-settings", label: "Timetable Settings", icon: Settings2 },
   { to: "/homework", label: "Homework", icon: NotebookPen },
-  { to: "/e-learning", label: "E-Learning", icon: LibraryBig },
   { to: "/fees", label: "Fees & Finance", icon: Wallet },
   { to: "/library", label: "Library", icon: BookOpen },
   { to: "/assets", label: "Assets", icon: Boxes },
@@ -118,13 +116,17 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { data: session } = useSession();
   const roles = session?.roles ?? [];
   const isSuper = roles.includes("superadmin");
+  const isSuperOrHoi = roles.includes("superadmin") || roles.includes("hoi");
+  const payrollLabel = isSuperOrHoi ? "Payroll & Expenses" : "My Payslip";
   const { data: access } = useHoiAccess(session?.user?.id ?? null);
   const { data: schoolAccess } = useSchoolAccess(
     (session?.profile as { school_id?: string } | null)?.school_id ?? null,
   );
-  const items = (isSuper ? [...NAV, ...SUPER_NAV] : NAV).filter((i) =>
-    canUseRoute(i.to, isSuper, access ?? null, roles, schoolAccess ?? null),
-  );
+  const items = (isSuper ? [...NAV, ...SUPER_NAV] : NAV)
+    .map((i) => (i.to === "/payroll" ? { ...i, label: payrollLabel } : i))
+    .filter((i) =>
+      canUseRoute(i.to, isSuper, access ?? null, roles, schoolAccess ?? null),
+    );
   return (
     <nav className="flex flex-col gap-1">
       {items.map(({ to, label, icon: Icon }) => (
@@ -275,4 +277,4 @@ export function AppShell({ title, subtitle, actions, children }: {
       </div>
     </div>
   );
-    }
+}
