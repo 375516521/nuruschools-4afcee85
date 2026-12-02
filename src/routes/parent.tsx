@@ -1,4 +1,3 @@
-
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -228,6 +227,8 @@ function Dashboard({
 }) {
   const s = summary["student"] as Record<string, string | null>;
   const schoolId = s["school_id"];
+  const gradeId = (s["grade_id"] as string | null) ?? null;
+  const gradeName = s["grade"];
   const term = summary["term"] as { year?: number; term?: number } | null;
   const billed = Number(summary["billed"] ?? 0);
   const paid = Number(summary["paid"] ?? 0);
@@ -248,6 +249,23 @@ function Dashboard({
           .order("created_at", { ascending: false })
           .limit(5)
       ).data ?? [],
+  });
+
+  // HOMEWORK QUERY - combined file
+  const { data: homeworkList } = useQuery({
+    queryKey: ["parent-homework", schoolId, gradeId, gradeName],
+    enabled: !!schoolId && (!!gradeId || !!gradeName),
+    queryFn: async () => {
+      let q = supabase
+        .from("homework")
+        .select("id, title, instructions, due_date, attachment_url, subjects(name)")
+        .eq("school_id", schoolId!)
+        .order("due_date", { ascending: true })
+        .limit(20);
+      if (gradeId) q = q.eq("grade_id", gradeId);
+      else q = q.eq("grade_name", gradeName!);
+      return (await q).data ?? [];
+    },
   });
 
   const famTotals = familyData ? familyTotals(familyData) : null;
@@ -427,82 +445,118 @@ function Dashboard({
             </section>
           </div>
         ) : (
-          /* VIEW 2: SINGLE STUDENT VIEW */
-          <>
-            <section className="card-karli p-5">
-              <h2 className="mb-3 flex items-center gap-2 font-display font-semibold">
-                <Wallet className="size-4 text-primary" /> Term Fees
-              </h2>
-              <div className="grid grid-cols-3 gap-3 text-center">
-                <div>
-                  <p className="text-xs text-muted-foreground">Billed</p>
-                  <p className="font-display font-bold">{ksh(billed)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Paid</p>
-                  <p className="font-display font-bold text-emerald-600">{ksh(paid)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Balance</p>
-                  <p className={`font-display font-bold ${balance > 0 ? "text-destructive" : "text-emerald-600"}`}>
-                    {balance > 0 ? ksh(balance) : "Cleared"}
-                  </p>
-                </div>
-              </div>
-            </section>
+          /* VIEW 2: SINGLE STUDENT VIEW - WITH TABS */
+          <Tabs defaultValue="overview" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="overview" className="gap-2">
+                <Wallet className="size-4" /> Fees & Results
+              </TabsTrigger>
+              <TabsTrigger value="homework" className="gap-2">
+                <BookOpen className="size-4" /> Homework
+              </TabsTrigger>
+            </TabsList>
 
-            <section className="card-karli p-5">
-              <h2 className="mb-3 flex items-center gap-2 font-display font-semibold">
-                {unlocked ? <BookOpen className="size-4 text-primary" /> : <Lock className="size-4 text-destructive" />}{" "}
-                Latest Results
-              </h2>
-              {!unlocked ? (
-                <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-                  <p className="text-sm font-medium text-destructive">Results are locked</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Clear the outstanding balance of <span className="font-semibold">{ksh(balance)}</span> to unlock
-                    this term&apos;s report card, results breakdown, and student ID card.
-                  </p>
-                  <Button className="mt-3" variant="outline" asChild>
-                    <a href={`mailto:${KARLI.email}`} target="_blank" rel="noreferrer">
-                      Contact School Office
+            <TabsContent value="overview" className="space-y-5 pt-4">
+              <section className="card-karli p-5">
+                <h2 className="mb-3 flex items-center gap-2 font-display font-semibold">
+                  <Wallet className="size-4 text-primary" /> Term Fees
+                </h2>
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Billed</p>
+                    <p className="font-display font-bold">{ksh(billed)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Paid</p>
+                    <p className="font-display font-bold text-emerald-600">{ksh(paid)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Balance</p>
+                    <p className={`font-display font-bold ${balance > 0 ? "text-destructive" : "text-emerald-600"}`}>
+                      {balance > 0 ? ksh(balance) : "Cleared"}
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              <section className="card-karli p-5">
+                <h2 className="mb-3 flex items-center gap-2 font-display font-semibold">
+                  {unlocked ? <BookOpen className="size-4 text-primary" /> : <Lock className="size-4 text-destructive" />}{" "}
+                  Latest Results
+                </h2>
+                {!unlocked ? (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                    <p className="text-sm font-medium text-destructive">Results are locked</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Clear the outstanding balance of <span className="font-semibold">{ksh(balance)}</span> to unlock
+                      this term&apos;s report card, results breakdown, and student ID card.
+                    </p>
+                    <Button className="mt-3" variant="outline" asChild>
+                      <a href={`mailto:${KARLI.email}`} target="_blank" rel="noreferrer">
+                        Contact School Office
+                      </a>
+                    </Button>
+                  </div>
+                ) : results.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No marks published for this term yet.</p>
+                ) : (
+                  <ul className="divide-y divide-border">
+                    {results.map((r, i) => (
+                      <li key={i} className="flex items-center justify-between py-2 text-sm">
+                        <span>
+                          {r.subject} <span className="text-xs text-muted-foreground">· {r.exam}</span>
+                        </span>
+                        <span className="font-mono font-semibold">
+                          {r.score ?? "—"}{" "}
+                          <Badge variant="secondary" className="ml-1">
+                            {scoreToLevel(r.score)}
+                          </Badge>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {unlocked ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Button variant="outline" onClick={() => window.print()}>
+                    <Download className="size-4 mr-1" /> Print Report Card
+                  </Button>
+                  <Button variant="outline" asChild>
+                    <a href={`/verify/${s["adm_no"]}`}>
+                      <Download className="size-4 mr-1" /> View ID Card
                     </a>
                   </Button>
                 </div>
-              ) : results.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No marks published for this term yet.</p>
-              ) : (
-                <ul className="divide-y divide-border">
-                  {results.map((r, i) => (
-                    <li key={i} className="flex items-center justify-between py-2 text-sm">
-                      <span>
-                        {r.subject} <span className="text-xs text-muted-foreground">· {r.exam}</span>
-                      </span>
-                      <span className="font-mono font-semibold">
-                        {r.score ?? "—"}{" "}
-                        <Badge variant="secondary" className="ml-1">
-                          {scoreToLevel(r.score)}
-                        </Badge>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+              ) : null}
+            </TabsContent>
 
-            {unlocked ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Button variant="outline" onClick={() => window.print()}>
-                  <Download className="size-4 mr-1" /> Print Report Card
-                </Button>
-                <Button variant="outline" asChild>
-                  <a href={`/verify/${s["adm_no"]}`}>
-                    <Download className="size-4 mr-1" /> View ID Card
-                  </a>
-                </Button>
+            <TabsContent value="homework" className="space-y-4 pt-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(homeworkList ?? []).map((hw) => (
+                  <Card key={hw.id} className="p-4 space-y-3 border">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h4 className="font-bold text-sm">{hw.title}</h4>
+                        <p className="text-xs text-muted-foreground">{hw.subjects?.name}</p>
+                      </div>
+                      <Badge variant="outline">Due: {new Date(hw.due_date).toLocaleDateString()}</Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{hw.instructions}</p>
+                    {hw.attachment_url && (
+                      <a href={hw.attachment_url} target="_blank" rel="noreferrer" className="text-xs text-primary underline block">
+                        Download Assignment Material
+                      </a>
+                    )}
+                  </Card>
+                ))}
               </div>
-            ) : null}
-          </>
+              {(homeworkList?.length ?? 0) === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-6">No homework assigned for this grade yet.</p>
+              )}
+            </TabsContent>
+          </Tabs>
         )}
 
         <p className="pb-6 text-center text-xs text-muted-foreground">Questions or inquiries? Email {KARLI.email}</p>
@@ -510,4 +564,3 @@ function Dashboard({
     </div>
   );
 }
-
