@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { BookOpen, Plus, Calendar, FileText, CheckCircle, AlertCircle, Award } from "lucide-react";
+import { BookOpen, Plus, Calendar, FileText, CheckCircle, AlertCircle, Award, Home } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -27,7 +27,6 @@ export default function HomeworkPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedHwForGrading, setSelectedHwForGrading] = useState<any | null>(null);
 
-  // Form states
   const [classId, setClassId] = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [title, setTitle] = useState("");
@@ -35,7 +34,6 @@ export default function HomeworkPage() {
   const [dueDate, setDueDate] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
 
-  // Marking modal states
   const [markStudentId, setMarkStudentId] = useState<string | null>(null);
   const [score, setScore] = useState<number>(18);
   const [comment, setComment] = useState("");
@@ -65,7 +63,6 @@ export default function HomeworkPage() {
     },
   });
 
-  // Fetch submissions and defaulters for selected homework
   const { data: submissions = [] } = useQuery({
     queryKey: ["submissions", selectedHwForGrading?.id],
     enabled: !!selectedHwForGrading?.id,
@@ -91,11 +88,9 @@ export default function HomeworkPage() {
     },
   });
 
-  // Calculate defaulters: Students enrolled in class who have not submitted
   const submittedStudentIds = new Set(submissions.map((s) => s.student_id));
   const defaulters = classStudents.filter((s) => !submittedStudentIds.has(s.id));
 
-  // Create Homework Mutation
   const createMutation = useMutation({
     mutationFn: async () => {
       if (!schoolId) throw new Error("School not found");
@@ -122,7 +117,6 @@ export default function HomeworkPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  // Grade Submission Mutation
   const gradeMutation = useMutation({
     mutationFn: async () => {
       if (!selectedHwForGrading || !markStudentId) return;
@@ -149,61 +143,67 @@ export default function HomeworkPage() {
           <h1 className="text-2xl font-bold tracking-tight">Homework & E-Learning</h1>
           <p className="text-sm text-muted-foreground">Publish assignments, track student uploads, view defaulters, and record marks.</p>
         </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button className="gap-2"><Plus className="size-4" /> Create Homework</Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>New Homework Assignment</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 py-2">
-              <div>
-                <Label>Class / Grade</Label>
-                <Select value={classId} onValueChange={setClassId}>
-                  <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
-                  <SelectContent>
-                    {grades.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+        <div className="flex items-center gap-2">
+          <Link to="/dashboard">
+            <Button variant="outline" className="gap-2">
+              <Home className="size-4" /> Home
+            </Button>
+          </Link>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger asChild>
+              <Button className="gap-2"><Plus className="size-4" /> Create Homework</Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>New Homework Assignment</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 py-2">
+                <div>
+                  <Label>Class / Grade</Label>
+                  <Select value={classId} onValueChange={setClassId}>
+                    <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
+                    <SelectContent>
+                      {grades.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Subject</Label>
+                  <Select value={subjectId} onValueChange={setSubjectId} disabled={!classId}>
+                    <SelectTrigger><SelectValue placeholder="Select subject" /></SelectTrigger>
+                    <SelectContent>
+                      {subjects.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Title</Label>
+                  <Input placeholder="e.g. Fractions & Decimals Exercise 4" value={title} onChange={(e) => setTitle(e.target.value)} />
+                </div>
+                <div>
+                  <Label>Instructions</Label>
+                  <Textarea placeholder="Read pages 45-48 and complete questions 1 to 10..." value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+                </div>
+                <div>
+                  <Label>Due Date & Time</Label>
+                  <Input type="datetime-local" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+                </div>
+                <div>
+                  <Label>Resource Link / PDF URL (Optional)</Label>
+                  <Input placeholder="https://..." value={attachmentUrl} onChange={(e) => setAttachmentUrl(e.target.value)} />
+                </div>
               </div>
-              <div>
-                <Label>Subject</Label>
-                <Select value={subjectId} onValueChange={setSubjectId} disabled={!classId}>
-                  <SelectTrigger><SelectValue placeholder="Select subject" /></SelectTrigger>
-                  <SelectContent>
-                    {subjects.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Title</Label>
-                <Input placeholder="e.g. Fractions & Decimals Exercise 4" value={title} onChange={(e) => setTitle(e.target.value)} />
-              </div>
-              <div>
-                <Label>Instructions</Label>
-                <Textarea placeholder="Read pages 45-48 and complete questions 1 to 10..." value={instructions} onChange={(e) => setInstructions(e.target.value)} />
-              </div>
-              <div>
-                <Label>Due Date & Time</Label>
-                <Input type="datetime-local" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-              </div>
-              <div>
-                <Label>Resource Link / PDF URL (Optional)</Label>
-                <Input placeholder="https://..." value={attachmentUrl} onChange={(e) => setAttachmentUrl(e.target.value)} />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-              <Button onClick={() => createMutation.mutate()} disabled={!title || !classId || !subjectId || !dueDate || createMutation.isPending}>
-                Publish
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+                <Button onClick={() => createMutation.mutate()} disabled={!title || !classId || !subjectId || !dueDate || createMutation.isPending}>
+                  Publish
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
-      {/* Homework Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {homeworkList.map((hw: any) => (
           <Card key={hw.id} className="hover:shadow-md transition-shadow flex flex-col justify-between">
@@ -231,7 +231,6 @@ export default function HomeworkPage() {
         ))}
       </div>
 
-      {/* Submissions & Defaulters Modal */}
       <Dialog open={!!selectedHwForGrading} onOpenChange={() => setSelectedHwForGrading(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
@@ -242,7 +241,6 @@ export default function HomeworkPage() {
           </DialogHeader>
 
           <div className="space-y-6 py-2">
-            {/* Defaulters Section */}
             {defaulters.length > 0 && (
               <div className="p-4 bg-destructive/10 border border-destructive/30 rounded-lg space-y-2">
                 <div className="flex items-center gap-2 text-destructive font-semibold text-sm">
@@ -258,7 +256,6 @@ export default function HomeworkPage() {
               </div>
             )}
 
-            {/* Submitted Students Table */}
             <div className="border rounded-md divide-y">
               <div className="grid grid-cols-12 bg-muted/60 p-3 font-semibold text-xs">
                 <div className="col-span-6">Student</div>
@@ -299,7 +296,6 @@ export default function HomeworkPage() {
               )}
             </div>
 
-            {/* In-place Grading Box */}
             {markStudentId && (
               <div className="p-4 border rounded-lg bg-card space-y-3">
                 <h4 className="font-semibold text-sm">Record Grade (out of 20)</h4>
