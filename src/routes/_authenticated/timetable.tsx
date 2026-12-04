@@ -27,7 +27,6 @@ export default function TimetableGeneratorPage() {
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>("");
   const [editSlot, setEditSlot] = useState<any | null>(null);
 
-  // 1. Fetch Timetable Settings
   const { data: settings } = useQuery({
     queryKey: ["timetable-settings", schoolId],
     enabled: !!schoolId,
@@ -37,7 +36,6 @@ export default function TimetableGeneratorPage() {
     },
   });
 
-  // 2. Fetch Grades, Subjects, Teachers, Teacher_Subjects
   const { data: grades = [] } = useQuery({
     queryKey: ["grades", schoolId],
     enabled: !!schoolId,
@@ -62,7 +60,6 @@ export default function TimetableGeneratorPage() {
     queryFn: async () => (await supabase.from("teacher_subjects").select("id, teacher_id, subject_id, grade_id").eq("school_id", schoolId!)).data ?? [],
   });
 
-  // 3. Fetch Generated Slots
   const { data: slots = [], isLoading: loadingSlots } = useQuery({
     queryKey: ["timetable-slots", schoolId],
     enabled: !!schoolId,
@@ -75,16 +72,20 @@ export default function TimetableGeneratorPage() {
 
   const periodsPerDay = settings?.periods_per_day || 8;
 
-  // Effective filters - default to first grade so grid is never mixed-class
   const activeClassId = selectedClassId || grades[0]?.id || "";
   const activeTeacherId = selectedTeacherId || "";
 
-  // Timetable Generator Algorithm (Constraint Satisfaction)
   const generateMutation = useMutation({
     mutationFn: async () => {
-      if (!schoolId || !settings) throw new Error("Settings not configured");
+      const classSubjectLessons = (settings?.class_subject_lessons || {}) as Record<string, Record<string, number>>;
+      const hasConfiguredLessons = Object.values(classSubjectLessons).some(
+        (alloc) => Object.values(alloc).some((count) => Number(count) > 0)
+      );
 
-      const classSubjectLessons = (settings.class_subject_lessons || {}) as Record<string, Record<string, number>>;
+      if (!schoolId || !settings || !hasConfiguredLessons) {
+        throw new Error("Please set Timetable Settings first");
+      }
+
       const maxWeekly = settings.max_weekly_load || 27;
       const maxDaily = settings.max_daily_load || 6;
 
@@ -102,7 +103,6 @@ export default function TimetableGeneratorPage() {
         }
       }
 
-      // Build subject-teacher lookup map
       const subjectToTeacher: Record<string, string> = {};
       for (const ts of teacherSubjects) {
         if (ts.subject_id && ts.teacher_id) {
@@ -110,7 +110,6 @@ export default function TimetableGeneratorPage() {
         }
       }
 
-      // Generate for each grade
       for (const g of grades) {
         const alloc = classSubjectLessons[g.id] || {};
         const subjectPool: string[] = [];
@@ -125,18 +124,16 @@ export default function TimetableGeneratorPage() {
             const subId = subjectPool[poolIndex];
             const teacherId = subjectToTeacher[`${g.id}_${subId}`] || null;
 
-            // Check if teacher is overloaded
             if (teacherId) {
               const currentLoad = (teacherWeeklyLoad[teacherId] || 0) + 1;
               if (currentLoad > maxWeekly) {
-                const tObj = teachers.find(t => t.id === teacherId);
+                const tObj = teachers.find((t) => t.id === teacherId);
                 throw new Error(`Teacher ${tObj?.full_name || teacherId} exceeds max weekly load of ${maxWeekly} lessons.`);
               }
               if ((teacherDailyLoad[teacherId]?.[d] || 0) + 1 > maxDaily) {
                 continue;
               }
               if (teacherDailySchedule[teacherId]?.[d]?.has(p)) {
-                // Conflict: Teacher already teaching in another class at this period
                 continue;
               }
               teacherWeeklyLoad[teacherId] = currentLoad;
@@ -159,30 +156,28 @@ export default function TimetableGeneratorPage() {
         }
       }
 
-      // Clear existing slots & insert new
       await supabase.from("timetable_slots").delete().eq("school_id", schoolId);
-      const { error } = await supabase.from("timetable_slots").insert(newSlots);
-      if (error) throw error;
+      if (newSlots.length > 0) {
+        const { error: insertError } = await supabase.from("timetable_slots").insert(newSlots);
+        if (insertError) throw insertError;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["timetable-slots", schoolId] });
-      toast.success("Timetable generated successfully without conflicts!");
+      toast.success("Timetable generated and saved successfully!");
     },
     onError: (err: Error) => {
-      toast.error(err.message);
+      toast.error(err.message || "Failed to generate timetable");
     },
   });
 
-  // Lookups O(1)
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s.name])), [subjects]);
   const teacherMap = useMemo(() => new Map(teachers.map((t) => [t.id, t.full_name])), [teachers]);
 
-  // O(n) build once, O(1) lookup per cell - was O(n) per cell before
   const slotMap = useMemo(() => {
     const m = new Map<string, any>();
     for (const s of slots) {
       m.set(`${s.class_id}|${s.day}|${s.period}`, s);
-      // Also allow teacher-view lookup: teacher|day|period (first match)
       const tKey = `${s.teacher_id}|${s.day}|${s.period}`;
       if (!m.has(tKey)) m.set(tKey, s);
     }
@@ -246,7 +241,6 @@ export default function TimetableGeneratorPage() {
           </TabsContent>
         </Tabs>
 
-        {/* Grid: Periods (Rows) x Days (Columns) */}
         <div className="border rounded-lg overflow-x-auto bg-card">
           <table className="w-full text-xs sm:text-sm border-collapse min-w-[700px]">
             <thead>
@@ -294,7 +288,6 @@ export default function TimetableGeneratorPage() {
         </div>
         {loadingSlots && <p className="text-sm text-muted-foreground">Loading timetable...</p>}
 
-        {/* Edit Slot Dialog */}
         <Dialog open={!!editSlot} onOpenChange={() => setEditSlot(null)}>
           <DialogContent>
             <DialogHeader>
