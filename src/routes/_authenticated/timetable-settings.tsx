@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { Clock, Save, AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Clock, Save, AlertTriangle, ShieldAlert, Home } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -25,7 +25,6 @@ export default function TimetableSettingsPage() {
   const schoolId = (session?.profile as { school_id?: string } | null)?.school_id;
   const isHoiOrSuper = session?.roles.includes("hoi") || session?.roles.includes("superadmin");
 
-  // Load existing settings
   const { data: settings, isLoading } = useQuery({
     queryKey: ["timetable-settings", schoolId],
     enabled: !!schoolId,
@@ -39,7 +38,6 @@ export default function TimetableSettingsPage() {
     },
   });
 
-  // Load classes (grades) and subjects
   const { data: grades = [] } = useQuery({
     queryKey: ["grades", schoolId],
     enabled: !!schoolId,
@@ -60,7 +58,6 @@ export default function TimetableSettingsPage() {
     },
   });
 
-  // Section 1 State: School Week Setup
   const [daysPerWeek, setDaysPerWeek] = useState(5);
   const [periodsPerDay, setPeriodsPerDay] = useState(8);
   const [lessonDuration, setLessonDuration] = useState(40);
@@ -70,20 +67,16 @@ export default function TimetableSettingsPage() {
   const [lunchStart, setLunchStart] = useState("13:00");
   const [lunchEnd, setLunchEnd] = useState("14:00");
 
-  // Section 2 State: Lessons per subject per class
   const [classSubjectLessons, setClassSubjectLessons] = useState<Record<string, Record<string, number>>>({});
 
-  // Section 3 State: Teacher Load Rules
   const [maxWeeklyLoad, setMaxWeeklyLoad] = useState(27);
   const [minWeeklyLoad, setMinWeeklyLoad] = useState(18);
   const [maxDailyLoad, setMaxDailyLoad] = useState(6);
 
-  // Section 4 State: Subject Rules
   const [morningSubjects, setMorningSubjects] = useState<string[]>(["Mathematics", "English", "Integrated Science"]);
   const [afternoonSubjects, setAfternoonSubjects] = useState<string[]>(["Physical Education", "Creative Arts", "Music"]);
   const [allowDoubleScience, setAllowDoubleScience] = useState(true);
 
-  // Initialize from fetched settings
   useEffect(() => {
     if (settings) {
       setDaysPerWeek(settings.days_per_week ?? 5);
@@ -139,7 +132,7 @@ export default function TimetableSettingsPage() {
         class_subject_lessons: classSubjectLessons,
         updated_at: new Date().toISOString(),
       };
-      const { error } = await supabase.from("timetable_settings").upsert(payload);
+      const { error } = await supabase.from("timetable_settings").upsert(payload, { onConflict: "school_id" });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -179,12 +172,18 @@ export default function TimetableSettingsPage() {
           <h1 className="text-2xl font-bold tracking-tight">Timetable Settings</h1>
           <p className="text-sm text-muted-foreground">Configure school periods, teacher workloads, and subject constraints.</p>
         </div>
-        <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="gap-2">
-          <Save className="size-4" /> Save All Settings
-        </Button>
+        <div className="flex items-center gap-2">
+          <Link to="/dashboard">
+            <Button variant="outline" className="gap-2">
+              <Home className="size-4" /> Home
+            </Button>
+          </Link>
+          <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="gap-2">
+            <Save className="size-4" /> Save Settings
+          </Button>
+        </div>
       </div>
 
-      {/* SECTION 1 - School Week Setup */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
@@ -243,7 +242,6 @@ export default function TimetableSettingsPage() {
         </CardContent>
       </Card>
 
-      {/* SECTION 2 - Lessons Per Subject Per Class */}
       <Card>
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -295,8 +293,12 @@ export default function TimetableSettingsPage() {
                       min={0}
                       max={15}
                       className="w-20 text-right"
-                      value={currentClassLessons[s.id] ?? 0}
-                      onChange={(e) => handleLessonChange(s.id, Number(e.target.value))}
+                      placeholder="0"
+                      value={currentClassLessons[s.id] !== undefined ? currentClassLessons[s.id] : ""}
+                      onChange={(e) => {
+                        const val = e.target.value === "" ? 0 : Number(e.target.value);
+                        handleLessonChange(s.id, val);
+                      }}
                     />
                   </div>
                 </div>
@@ -306,7 +308,6 @@ export default function TimetableSettingsPage() {
         </CardContent>
       </Card>
 
-      {/* SECTION 3 - Teacher Load Rules */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">SECTION 3: Teacher Load Rules</CardTitle>
@@ -333,7 +334,6 @@ export default function TimetableSettingsPage() {
         </CardContent>
       </Card>
 
-      {/* SECTION 4 - Subject Rules */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">SECTION 4: Subject Placement Rules</CardTitle>
