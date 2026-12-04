@@ -3,6 +3,28 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 
+// FIX: Server inahitaji SUPABASE_URL bila VITE_, lakini Lovable inaweka VITE_ tu.
+// Hii fallback inahakikisha server inafanya kazi hata kama env bila VITE_ haipo.
+function applySupabaseEnvFallback(env?: Record<string, unknown>) {
+  const get = (key: string) => {
+    const fromEnv = (env as Record<string, unknown> | undefined)?.[key];
+    if (typeof fromEnv === "string" && fromEnv) return fromEnv;
+    const fromProcess = (process.env as Record<string, string | undefined>)[key];
+    return fromProcess;
+  };
+
+  const url = get("SUPABASE_URL") ?? get("VITE_SUPABASE_URL");
+  const key = get("SUPABASE_PUBLISHABLE_KEY") ?? get("VITE_SUPABASE_PUBLISHABLE_KEY");
+
+  if (url) process.env["SUPABASE_URL"] = url;
+  if (key) process.env["SUPABASE_PUBLISHABLE_KEY"] = key;
+  // Weka pia VITE_ ili client code inayoitumia server-side isikose
+  if (url) process.env["VITE_SUPABASE_URL"] = url;
+  if (key) process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] = key;
+}
+
+applySupabaseEnvFallback();
+
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
@@ -64,6 +86,8 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      // FIX: Cloudflare / Lovable hupitisha env hapa, sio process.env pekee
+      applySupabaseEnvFallback(env as Record<string, unknown>);
       const handler = await getServerEntry();
       let response = await handler.fetch(request, env, ctx);
       response = await normalizeCatastrophicSsrResponse(response);
