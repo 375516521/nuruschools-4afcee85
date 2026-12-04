@@ -12,3 +12,11 @@
 - [ ] Check whether managed email and a supported rate-limit/blocking service are available before promising alerts or IP blocks.
 - [ ] Add only security administration controls backed by real, authorized security-event data.
 - [ ] Verify the app preview and report unsupported production-only items honestly.
+
+# Requested school-management fixes
+- [ ] Timetable settings save, zero-default lesson counts, HOI lesson editing, and Dashboard shortcut.
+- [ ] Timetable generation validates saved settings, generates/saves slots, and displays results.
+- [ ] Homework publishing saves work visible in the Parent Portal and adds a Dashboard shortcut.
+- [ ] Expense saving and payroll calculation/persistence/list display work.
+- [ ] HOI and teacher creation use only Name, Username, Password with strong validation and success feedback.
+- [ ] Commit all requested changes before running verification.

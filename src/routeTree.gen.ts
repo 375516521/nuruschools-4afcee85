@@ -19,6 +19,7 @@ import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authentic
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedExamsRouteImport } from './routes/_authenticated/exams'
 import { Route as AuthenticatedFeesRouteImport } from './routes/_authenticated/fees'
+import { Route as AuthenticatedHomeworkRouteImport } from './routes/_authenticated/homework'
 import { Route as AuthenticatedIdCardsRouteImport } from './routes/_authenticated/id-cards'
 import { Route as AuthenticatedLibraryRouteImport } from './routes/_authenticated/library'
 import { Route as AuthenticatedMarksRouteImport } from './routes/_authenticated/marks'
@@ -28,6 +29,8 @@ import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedStudentsRouteImport } from './routes/_authenticated/students'
 import { Route as AuthenticatedTeachersRouteImport } from './routes/_authenticated/teachers'
+import { Route as AuthenticatedTimetableRouteImport } from './routes/_authenticated/timetable'
+import { Route as AuthenticatedTimetableSettingsRouteImport } from './routes/_authenticated/timetable-settings'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as VerifyAdmRouteImport } from './routes/verify.$adm'
 import { Route as ApiPublicMpesaCallbackSchoolIdRouteImport } from './routes/api/public/mpesa/callback/$schoolId'
@@ -81,6 +84,11 @@ const AuthenticatedFeesRoute = AuthenticatedFeesRouteImport.update({
   path: '/fees',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedHomeworkRoute = AuthenticatedHomeworkRouteImport.update({
+  id: '/homework',
+  path: '/homework',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedIdCardsRoute = AuthenticatedIdCardsRouteImport.update({
   id: '/id-cards',
   path: '/id-cards',
@@ -126,6 +134,17 @@ const AuthenticatedTeachersRoute = AuthenticatedTeachersRouteImport.update({
   path: '/teachers',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTimetableRoute = AuthenticatedTimetableRouteImport.update({
+  id: '/timetable',
+  path: '/timetable',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedTimetableSettingsRoute =
+  AuthenticatedTimetableSettingsRouteImport.update({
+    id: '/timetable-settings',
+    path: '/timetable-settings',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -153,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/exams': typeof AuthenticatedExamsRoute
   '/fees': typeof AuthenticatedFeesRoute
+  '/homework': typeof AuthenticatedHomeworkRoute
   '/id-cards': typeof AuthenticatedIdCardsRoute
   '/library': typeof AuthenticatedLibraryRoute
   '/marks': typeof AuthenticatedMarksRoute
@@ -162,6 +182,8 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/students': typeof AuthenticatedStudentsRoute
   '/teachers': typeof AuthenticatedTeachersRoute
+  '/timetable': typeof AuthenticatedTimetableRoute
+  '/timetable-settings': typeof AuthenticatedTimetableSettingsRoute
   '/users': typeof AuthenticatedUsersRoute
   '/verify/$adm': typeof VerifyAdmRoute
   '/api/public/mpesa/callback/$schoolId': typeof ApiPublicMpesaCallbackSchoolIdRoute
@@ -176,6 +198,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/exams': typeof AuthenticatedExamsRoute
   '/fees': typeof AuthenticatedFeesRoute
+  '/homework': typeof AuthenticatedHomeworkRoute
   '/id-cards': typeof AuthenticatedIdCardsRoute
   '/library': typeof AuthenticatedLibraryRoute
   '/marks': typeof AuthenticatedMarksRoute
@@ -185,6 +208,8 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/students': typeof AuthenticatedStudentsRoute
   '/teachers': typeof AuthenticatedTeachersRoute
+  '/timetable': typeof AuthenticatedTimetableRoute
+  '/timetable-settings': typeof AuthenticatedTimetableSettingsRoute
   '/users': typeof AuthenticatedUsersRoute
   '/verify/$adm': typeof VerifyAdmRoute
   '/api/public/mpesa/callback/$schoolId': typeof ApiPublicMpesaCallbackSchoolIdRoute
@@ -201,6 +226,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/exams': typeof AuthenticatedExamsRoute
   '/_authenticated/fees': typeof AuthenticatedFeesRoute
+  '/_authenticated/homework': typeof AuthenticatedHomeworkRoute
   '/_authenticated/id-cards': typeof AuthenticatedIdCardsRoute
   '/_authenticated/library': typeof AuthenticatedLibraryRoute
   '/_authenticated/marks': typeof AuthenticatedMarksRoute
@@ -210,6 +236,8 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/students': typeof AuthenticatedStudentsRoute
   '/_authenticated/teachers': typeof AuthenticatedTeachersRoute
+  '/_authenticated/timetable': typeof AuthenticatedTimetableRoute
+  '/_authenticated/timetable-settings': typeof AuthenticatedTimetableSettingsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/verify/$adm': typeof VerifyAdmRoute
   '/api/public/mpesa/callback/$schoolId': typeof ApiPublicMpesaCallbackSchoolIdRoute
@@ -226,6 +254,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/exams'
     | '/fees'
+    | '/homework'
     | '/id-cards'
     | '/library'
     | '/marks'
@@ -235,6 +264,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/students'
     | '/teachers'
+    | '/timetable'
+    | '/timetable-settings'
     | '/users'
     | '/verify/$adm'
     | '/api/public/mpesa/callback/$schoolId'
@@ -249,6 +280,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/exams'
     | '/fees'
+    | '/homework'
     | '/id-cards'
     | '/library'
     | '/marks'
@@ -258,6 +290,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/students'
     | '/teachers'
+    | '/timetable'
+    | '/timetable-settings'
     | '/users'
     | '/verify/$adm'
     | '/api/public/mpesa/callback/$schoolId'
@@ -273,6 +307,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/exams'
     | '/_authenticated/fees'
+    | '/_authenticated/homework'
     | '/_authenticated/id-cards'
     | '/_authenticated/library'
     | '/_authenticated/marks'
@@ -282,6 +317,8 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/students'
     | '/_authenticated/teachers'
+    | '/_authenticated/timetable'
+    | '/_authenticated/timetable-settings'
     | '/_authenticated/users'
     | '/verify/$adm'
     | '/api/public/mpesa/callback/$schoolId'
@@ -369,6 +406,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFeesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/homework': {
+      id: '/_authenticated/homework'
+      path: '/homework'
+      fullPath: '/homework'
+      preLoaderRoute: typeof AuthenticatedHomeworkRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/id-cards': {
       id: '/_authenticated/id-cards'
       path: '/id-cards'
@@ -432,6 +476,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTeachersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/timetable': {
+      id: '/_authenticated/timetable'
+      path: '/timetable'
+      fullPath: '/timetable'
+      preLoaderRoute: typeof AuthenticatedTimetableRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/timetable-settings': {
+      id: '/_authenticated/timetable-settings'
+      path: '/timetable-settings'
+      fullPath: '/timetable-settings'
+      preLoaderRoute: typeof AuthenticatedTimetableSettingsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/users': {
       id: '/_authenticated/users'
       path: '/users'
@@ -462,6 +520,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedExamsRoute: typeof AuthenticatedExamsRoute
   AuthenticatedFeesRoute: typeof AuthenticatedFeesRoute
+  AuthenticatedHomeworkRoute: typeof AuthenticatedHomeworkRoute
   AuthenticatedIdCardsRoute: typeof AuthenticatedIdCardsRoute
   AuthenticatedLibraryRoute: typeof AuthenticatedLibraryRoute
   AuthenticatedMarksRoute: typeof AuthenticatedMarksRoute
@@ -471,6 +530,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedStudentsRoute: typeof AuthenticatedStudentsRoute
   AuthenticatedTeachersRoute: typeof AuthenticatedTeachersRoute
+  AuthenticatedTimetableRoute: typeof AuthenticatedTimetableRoute
+  AuthenticatedTimetableSettingsRoute: typeof AuthenticatedTimetableSettingsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
 }
 
@@ -480,6 +541,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedExamsRoute: AuthenticatedExamsRoute,
   AuthenticatedFeesRoute: AuthenticatedFeesRoute,
+  AuthenticatedHomeworkRoute: AuthenticatedHomeworkRoute,
   AuthenticatedIdCardsRoute: AuthenticatedIdCardsRoute,
   AuthenticatedLibraryRoute: AuthenticatedLibraryRoute,
   AuthenticatedMarksRoute: AuthenticatedMarksRoute,
@@ -489,6 +551,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedStudentsRoute: AuthenticatedStudentsRoute,
   AuthenticatedTeachersRoute: AuthenticatedTeachersRoute,
+  AuthenticatedTimetableRoute: AuthenticatedTimetableRoute,
+  AuthenticatedTimetableSettingsRoute: AuthenticatedTimetableSettingsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
 }
 
