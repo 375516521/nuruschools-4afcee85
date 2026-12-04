@@ -74,7 +74,6 @@ export default function PayrollPage() {
     description: "",
   });
 
-  // Correct for YOUR AppShell.tsx: useSession() returns useQuery, data = { user, profile, school, roles }
   const { data: session } = useSession();
   const profile = (session as any)?.profile;
   const school = (session as any)?.school;
@@ -101,7 +100,6 @@ export default function PayrollPage() {
     enabled: !!schoolId && !isTeacherOnly,
   });
 
-  // --- TEACHER ONLY VIEW ---
   if (isTeacherOnly) {
     const gross = Number(myPayslip?.basic_salary || 0) + Number(myPayslip?.allowances || 0);
     const totalDeductions =
