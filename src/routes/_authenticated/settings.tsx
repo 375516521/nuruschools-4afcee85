@@ -40,7 +40,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { KARLI } from "@/lib/karli";
 import { createHoiAccount } from "@/lib/school-admin.functions";
 import { updateStaffAccess } from "@/lib/staff-admin.functions";
 import { TEACHER_MODULES } from "@/lib/access";
@@ -71,6 +70,16 @@ const GRADE_PLAN: { name: string; band: "pre_primary" | "primary" | "junior" | "
   { name: "Grade 11", band: "senior" },
   { name: "Grade 12", band: "senior" },
 ];
+
+// Strong password: 8+ chars, uppercase + lowercase + number + symbol
+function validatePassword(pw: string): string | null {
+  if (pw.length < 8) return "Password must be at least 8 characters.";
+  if (!/[A-Z]/.test(pw)) return "Password must include an uppercase letter.";
+  if (!/[a-z]/.test(pw)) return "Password must include a lowercase letter.";
+  if (!/[0-9]/.test(pw)) return "Password must include a number.";
+  if (!/[^A-Za-z0-9]/.test(pw)) return "Password must include a symbol (e.g. ! @ #).";
+  return null;
+}
 
 function SettingsPage() {
   const { data: s0 } = useSession();
@@ -334,12 +343,19 @@ function SettingsInner() {
   const createHoi = useMutation({
     mutationFn: async (form: FormData) => {
       if (!hoiSchool) throw new Error("Choose the school this HOI will run.");
+      const fullName = String(form.get("hoi_name") ?? "").trim();
+      const email = String(form.get("hoi_email") ?? "").trim();
+      const password = String(form.get("hoi_password") ?? "");
+      if (!fullName) throw new Error("Enter the HOI full name.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid HOI email address.");
+      const pwErr = validatePassword(password);
+      if (pwErr) throw new Error(pwErr);
       const res = await callCreateHoi({
         data: {
           school_id: hoiSchool,
-          full_name: String(form.get("hoi_name") ?? "").trim(),
-          email: String(form.get("hoi_email") ?? "").trim(),
-          password: String(form.get("hoi_password") ?? ""),
+          full_name: fullName,
+          email,
+          password,
           phone: String(form.get("hoi_phone") ?? "").trim() || null,
         },
       });
@@ -447,7 +463,6 @@ function SettingsInner() {
         .data,
   });
 
-  // Keep preview in sync with saved signature. Without this sigData stays null on reload.
   useEffect(() => {
     if (myProfile?.signature_url) setSigData(myProfile.signature_url);
   }, [myProfile?.signature_url]);
@@ -544,7 +559,6 @@ function SettingsInner() {
     },
   });
 
-  /** Load whatever access is already saved for the person being edited. */
   useQuery({
     queryKey: ["access-existing", accessUser],
     enabled: !!accessUser,
@@ -579,7 +593,7 @@ function SettingsInner() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // ---- M-Pesa & WhatsApp Gateways (Karlisoft Phase 1) ----------------------
+  // ---- M-Pesa & WhatsApp Gateways -----------------------------------------
   const { data: gatewaySettings, isLoading: loadingGateway } = useQuery({
     queryKey: ["school-gateway-settings", schoolId],
     enabled: !!schoolId && isAdmin,
@@ -621,7 +635,7 @@ function SettingsInner() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // ---- Notice Board (HOI / School Broadcasts) ------------------------------
+  // ---- Notice Board -------------------------------------------------------
   const { data: noticesList, isLoading: loadingNotices } = useQuery({
     queryKey: ["school-notices", schoolId],
     enabled: !!schoolId,
@@ -643,7 +657,6 @@ function SettingsInner() {
       const body = String(form.get("notice_body") ?? "").trim();
       const notifyWhatsApp = Boolean(form.get("notify_whatsapp"));
       if (!title || !body) throw new Error("Please enter both a title and notice announcement body.");
-
       const { error } = await supabase.from("notices").insert({
         school_id: schoolId,
         title,
@@ -689,7 +702,6 @@ function SettingsInner() {
           <TabsTrigger value="account">My account</TabsTrigger>
         </TabsList>
 
-        {/* TAB 1: SCHOOL */}
         <TabsContent value="school" className="mt-4">
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="card-karli p-5">
@@ -713,7 +725,6 @@ function SettingsInner() {
                   <Badge variant="outline">no role</Badge>
                 )}
               </div>
-
               {isSuper ? (
                 <div className="mt-5 space-y-2 border-t border-border pt-4">
                   <Label>Link my account to a school</Label>
@@ -754,39 +765,18 @@ function SettingsInner() {
                     saveSchool.mutate(new FormData(e.currentTarget));
                   }}
                 >
-                  <Input
-                    name="s_name"
-                    defaultValue={school?.name ?? ""}
-                    placeholder="School name"
-                    required
-                  />
+                  <Input name="s_name" defaultValue={school?.name ?? ""} placeholder="School name" required />
                   <div className="grid gap-2 sm:grid-cols-2">
                     <Input name="s_county" defaultValue={school?.county ?? ""} placeholder="County" />
-                    <Input
-                      name="s_uli"
-                      defaultValue={school?.uli_code ?? ""}
-                      placeholder="ULI / KNEC code"
-                    />
-                    <Input
-                      name="s_phone"
-                      defaultValue={school?.phone ?? ""}
-                      placeholder="School phone"
-                    />
-                    <Input
-                      name="s_email"
-                      defaultValue={school?.email ?? ""}
-                      placeholder="School email"
-                    />
+                    <Input name="s_uli" defaultValue={school?.uli_code ?? ""} placeholder="ULI / KNEC code" />
+                    <Input name="s_phone" defaultValue={school?.phone ?? ""} placeholder="School phone" />
+                    <Input name="s_email" defaultValue={school?.email ?? ""} placeholder="School email" />
                   </div>
                   <div className="space-y-1.5 rounded-lg border border-dashed border-border p-3">
                     <Label htmlFor="logo_file">School logo (upload an image)</Label>
                     <div className="flex items-center gap-3">
                       {logoData ?? school?.logo_url ? (
-                        <img
-                          src={(logoData ?? school?.logo_url)!}
-                          alt="School logo preview"
-                          className="size-14 rounded-lg object-contain"
-                        />
+                        <img src={(logoData ?? school?.logo_url)!} alt="School logo preview" className="size-14 rounded-lg object-contain" />
                       ) : null}
                       <input
                         id="logo_file"
@@ -811,12 +801,7 @@ function SettingsInner() {
                     </p>
                   </div>
                   <Button type="submit" className="w-full" disabled={saveSchool.isPending}>
-                    {saveSchool.isPending ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <School className="size-4" />
-                    )}{" "}
-                    Save school profile
+                    {saveSchool.isPending ? <Loader2 className="size-4 animate-spin" /> : <School className="size-4" />} Save school profile
                   </Button>
                 </form>
               </section>
@@ -850,12 +835,7 @@ function SettingsInner() {
                   <div className="flex gap-2">
                     <Input name="stream_name" placeholder="Stream name e.g. North, Blue, East" />
                     <Button type="submit" disabled={addStream.isPending}>
-                      {addStream.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Plus className="size-4" />
-                      )}{" "}
-                      Add
+                      {addStream.isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add
                     </Button>
                   </div>
                 </form>
@@ -868,13 +848,7 @@ function SettingsInner() {
                         <span className="font-medium">
                           {(st.grades as { name?: string } | null)?.name} · {st.name}
                         </span>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => removeStream.mutate(st.id)}
-                          aria-label={`Remove ${st.name}`}
-                        >
+                        <Button type="button" size="icon" variant="ghost" onClick={() => removeStream.mutate(st.id)} aria-label={`Remove ${st.name}`}>
                           <Trash2 className="size-3.5" />
                         </Button>
                       </div>
@@ -914,12 +888,7 @@ function SettingsInner() {
                     <Input name="sub_name" placeholder="e.g. Mathematics" required />
                     <Input name="sub_code" placeholder="Code" />
                     <Button type="submit" disabled={addSubject.isPending}>
-                      {addSubject.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Plus className="size-4" />
-                      )}{" "}
-                      Add
+                      {addSubject.isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add
                     </Button>
                   </div>
                 </form>
@@ -928,25 +897,14 @@ function SettingsInner() {
                     <p className="text-muted-foreground">No learning areas yet.</p>
                   ) : (
                     (subjects ?? []).map((s) => (
-                      <div
-                        key={s.id}
-                        className="flex items-center justify-between gap-3 border-b border-dashed border-border pb-1.5"
-                      >
+                      <div key={s.id} className="flex items-center justify-between gap-3 border-b border-dashed border-border pb-1.5">
                         <span className="font-medium">
                           {s.name}{" "}
-                          {s.code ? (
-                            <span className="font-mono text-xs text-muted-foreground">({s.code})</span>
-                          ) : null}
+                          {s.code ? <span className="font-mono text-xs text-muted-foreground">({s.code})</span> : null}
                         </span>
                         <span className="flex items-center gap-2 text-xs text-muted-foreground">
                           {(s.grades as { name?: string } | null)?.name ?? "All grades"}
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => removeSubject.mutate(s.id)}
-                            aria-label={`Remove ${s.name}`}
-                          >
+                          <Button type="button" size="icon" variant="ghost" onClick={() => removeSubject.mutate(s.id)} aria-label={`Remove ${s.name}`}>
                             <Trash2 className="size-3.5" />
                           </Button>
                         </span>
@@ -959,7 +917,6 @@ function SettingsInner() {
           </div>
         </TabsContent>
 
-        {/* TAB 2: ACADEMIC TERMS & EXAMS */}
         <TabsContent value="academic" className="mt-4">
           <div className="grid gap-5 lg:grid-cols-2">
             {schoolId && isAdmin ? (
@@ -977,12 +934,7 @@ function SettingsInner() {
                 >
                   <Input name="year" type="number" placeholder={`${new Date().getFullYear() + 1}`} />
                   <Button type="submit" disabled={addYear.isPending}>
-                    {addYear.isPending ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Plus className="size-4" />
-                    )}{" "}
-                    Add year
+                    {addYear.isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add year
                   </Button>
                 </form>
                 <div className="mt-4 space-y-3">
@@ -1001,25 +953,20 @@ function SettingsInner() {
                               disabled={activate.isPending || t.is_active}
                               onClick={() => activate.mutate({ id: t.id, academic_year_id: y.id })}
                             >
-                              {t.is_active ? <CheckCircle2 className="size-3.5" /> : null} Term{" "}
-                              {t.term_number}
+                              {t.is_active ? <CheckCircle2 className="size-3.5" /> : null} Term {t.term_number}
                             </Button>
                           ))}
                       </div>
                     </div>
                   ))}
-                  {(years ?? []).length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No academic years yet.</p>
-                  ) : null}
+                  {(years ?? []).length === 0 ? <p className="text-sm text-muted-foreground">No academic years yet.</p> : null}
                 </div>
               </section>
             ) : null}
 
             <section className="card-karli p-5">
               <h2 className="font-display font-semibold">Exams for the active term</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Create the assessments teachers will enter marks against.
-              </p>
+              <p className="mt-1 text-sm text-muted-foreground">Create the assessments teachers will enter marks against.</p>
               <form
                 className="mt-3 space-y-2"
                 onSubmit={(e) => {
@@ -1042,21 +989,9 @@ function SettingsInner() {
                 </Select>
                 <div className="flex gap-2">
                   <Input name="name" placeholder="e.g. Opener Exam" />
-                  <Input
-                    name="max_score"
-                    type="number"
-                    min={1}
-                    defaultValue={100}
-                    className="w-28"
-                    aria-label="Score out of"
-                  />
+                  <Input name="max_score" type="number" min={1} defaultValue={100} className="w-28" aria-label="Score out of" />
                   <Button type="submit" disabled={createExam.isPending || !term}>
-                    {createExam.isPending ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Plus className="size-4" />
-                    )}{" "}
-                    Add
+                    {createExam.isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add
                   </Button>
                 </div>
               </form>
@@ -1064,7 +999,6 @@ function SettingsInner() {
           </div>
         </TabsContent>
 
-        {/* TAB 3: STAFF & ACCESS */}
         <TabsContent value="staff" className="mt-4">
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="card-karli p-5 lg:col-span-2">
@@ -1072,21 +1006,15 @@ function SettingsInner() {
               <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
                 <div className="rounded-lg border border-border p-3">
                   <p className="font-semibold">Super admin</p>
-                  <p className="mt-1 text-muted-foreground">
-                    Creates schools and Heads of Institution, and switches modules and classes on or off per school (Users &amp; Schools → Manage HOI Access).
-                  </p>
+                  <p className="mt-1 text-muted-foreground">Creates schools and Heads of Institution, and switches modules and classes on or off per school.</p>
                 </div>
                 <div className="rounded-lg border border-border p-3">
                   <p className="font-semibold">Head of Institution</p>
-                  <p className="mt-1 text-muted-foreground">
-                    Runs one school: profile, terms, exams, streams and fees. Creates teacher logins and picks each teacher&apos;s classes and modules.
-                  </p>
+                  <p className="mt-1 text-muted-foreground">Runs one school: profile, terms, exams, streams and fees. Creates teacher logins and picks each teacher&apos;s classes and modules.</p>
                 </div>
                 <div className="rounded-lg border border-border p-3">
                   <p className="font-semibold">Teacher</p>
-                  <p className="mt-1 text-muted-foreground">
-                    Signs in with the email or username and password given by the Head of Institution, and sees only the classes and modules assigned.
-                  </p>
+                  <p className="mt-1 text-muted-foreground">Signs in with the username and password given by the Head of Institution, and sees only the classes and modules assigned.</p>
                 </div>
               </div>
             </section>
@@ -1096,10 +1024,7 @@ function SettingsInner() {
                 <h2 className="flex items-center gap-2 font-display font-semibold">
                   <Plus className="size-4 text-primary" /> Create a school
                 </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Sets up PP1–Grade 12, one stream per grade, an academic year and three terms, then
-                  links it to you.
-                </p>
+                <p className="mt-1 text-sm text-muted-foreground">Sets up PP1–Grade 12, one stream per grade, an academic year and three terms, then links it to you.</p>
                 <form
                   className="mt-3 space-y-2"
                   onSubmit={(e) => {
@@ -1114,12 +1039,7 @@ function SettingsInner() {
                     <Input name="year" type="number" defaultValue={new Date().getFullYear()} required />
                   </div>
                   <Button type="submit" className="w-full" disabled={createSchool.isPending}>
-                    {createSchool.isPending ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <School className="size-4" />
-                    )}{" "}
-                    Create school
+                    {createSchool.isPending ? <Loader2 className="size-4 animate-spin" /> : <School className="size-4" />} Create school
                   </Button>
                 </form>
               </section>
@@ -1130,10 +1050,7 @@ function SettingsInner() {
                 <h2 className="flex items-center gap-2 font-display font-semibold">
                   <UserPlus className="size-4 text-primary" /> Assign a Head of Institution
                 </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Creates a private login for one school. The HOI only ever sees that school&apos;s
-                  learners, fees and results.
-                </p>
+                <p className="mt-1 text-sm text-muted-foreground">Creates a private login for one school. The HOI only ever sees that school&apos;s learners, fees and results.</p>
                 <form
                   className="mt-3 space-y-2"
                   onSubmit={(e) => {
@@ -1158,27 +1075,15 @@ function SettingsInner() {
                     <Input name="hoi_email" type="email" placeholder="HOI email (login)" required />
                     <Input name="hoi_phone" placeholder="Phone" />
                   </div>
-                  <Input
-                    name="hoi_password"
-                    type="text"
-                    minLength={8}
-                    placeholder="Temporary password (min 8 characters)"
-                    required
-                  />
+                  <Input name="hoi_password" type="password" minLength={8} placeholder="Password — 8+ chars, Aa, 1, symbol" required />
+                  <p className="text-xs text-muted-foreground">Password needs: 8+ characters, uppercase, lowercase, number, and a symbol.</p>
                   <Button type="submit" className="w-full" disabled={createHoi.isPending}>
-                    {createHoi.isPending ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <UserPlus className="size-4" />
-                    )}{" "}
-                    Create HOI login
+                    {createHoi.isPending ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />} Create HOI login
                   </Button>
                 </form>
                 {(staff ?? []).length ? (
                   <div className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
-                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                      Accounts on this school
-                    </p>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Accounts on this school</p>
                     {(staff ?? []).map((p) => (
                       <div key={p.id} className="flex justify-between gap-3">
                         <span className="font-medium">{p.full_name || "—"}</span>
@@ -1195,10 +1100,7 @@ function SettingsInner() {
                 <h2 className="flex items-center gap-2 font-display font-semibold">
                   <Users className="size-4 text-primary" /> Teacher accounts
                 </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Create teachers, choose their classes, learning areas and modules, and pick class
-                  teachers on the Teachers page.
-                </p>
+                <p className="mt-1 text-sm text-muted-foreground">Create teachers, choose their classes, learning areas and modules, and pick class teachers on the Teachers page.</p>
                 <Button asChild className="mt-3 w-full">
                   <Link to="/teachers">Open Teachers</Link>
                 </Button>
@@ -1208,12 +1110,10 @@ function SettingsInner() {
             {isAdmin ? (
               <section className="card-karli p-5">
                 <h2 className="flex items-center gap-2 font-display font-semibold">
-                  <ShieldCheck className="size-4 text-primary" /> Change a staff member's classes &amp; modules
+                  <ShieldCheck className="size-4 text-primary" /> Change a staff member&apos;s classes &amp; modules
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {isSuper
-                    ? "Choose which grades and modules each Head of Institution or teacher may work with."
-                    : "Choose which grades and modules each of your teachers may work with."}
+                  {isSuper ? "Choose which grades and modules each Head of Institution or teacher may work with." : "Choose which grades and modules each of your teachers may work with."}
                 </p>
                 <div className="mt-3 space-y-2">
                   <Select value={accessUser} onValueChange={setAccessUser}>
@@ -1236,11 +1136,7 @@ function SettingsInner() {
                         <label key={g.id} className="flex items-center gap-2 text-sm">
                           <Checkbox
                             checked={accessGrades.includes(g.id)}
-                            onCheckedChange={(v) =>
-                              setAccessGrades((prev) =>
-                                v ? [...prev, g.id] : prev.filter((x) => x !== g.id),
-                              )
-                            }
+                            onCheckedChange={(v) => setAccessGrades((prev) => (v ? [...prev, g.id] : prev.filter((x) => x !== g.id)))}
                           />
                           {g.name}
                         </label>
@@ -1252,25 +1148,15 @@ function SettingsInner() {
                         <label key={m} className="flex items-center gap-2 text-sm capitalize">
                           <Checkbox
                             checked={accessModules.includes(m)}
-                            onCheckedChange={(v) =>
-                              setAccessModules((prev) =>
-                                v ? [...prev, m] : prev.filter((x) => x !== m),
-                              )
-                            }
+                            onCheckedChange={(v) => setAccessModules((prev) => (v ? [...prev, m] : prev.filter((x) => x !== m)))}
                           />
                           {moduleLabel(m)}
                         </label>
                       ))}
                     </div>
                   </div>
-                  <Button
-                    type="button"
-                    className="w-full"
-                    onClick={() => saveAccess.mutate()}
-                    disabled={saveAccess.isPending || !accessUser}
-                  >
-                    {saveAccess.isPending ? <Loader2 className="size-4 animate-spin" /> : null} Save
-                    access rules
+                  <Button type="button" className="w-full" onClick={() => saveAccess.mutate()} disabled={saveAccess.isPending || !accessUser}>
+                    {saveAccess.isPending ? <Loader2 className="size-4 animate-spin" /> : null} Save access rules
                   </Button>
                 </div>
               </section>
@@ -1278,20 +1164,16 @@ function SettingsInner() {
           </div>
         </TabsContent>
 
-        {/* TAB 4: M-PESA & WHATSAPP GATEWAYS (HOI SETTINGS) */}
         <TabsContent value="gateways" className="mt-4">
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="card-karli p-5">
               <h2 className="flex items-center gap-2 font-display font-semibold">
                 <Smartphone className="size-4 text-primary" /> M-Pesa Daraja Configuration
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Set up automated fee collections via Paybill, Till number, or STK Push prompts directly to parent phones.
-              </p>
-
+              <p className="mt-1 text-sm text-muted-foreground">Set up automated fee collections via Paybill, Till number, or STK Push prompts directly to parent phones.</p>
               {loadingGateway ? (
-                <div className="flex h-32 items-center justify-center text-muted-foreground text-sm">
-                  <Loader2 className="size-4 animate-spin mr-2" /> Loading gateway settings...
+                <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
+                  <Loader2 className="mr-2 size-4 animate-spin" /> Loading gateway settings...
                 </div>
               ) : (
                 <form
@@ -1305,84 +1187,41 @@ function SettingsInner() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
                       <Label htmlFor="mpesa_environment">Environment</Label>
-                      <select
-                        id="mpesa_environment"
-                        name="mpesa_environment"
-                        defaultValue={gatewaySettings?.mpesa_environment ?? "sandbox"}
-                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                      >
+                      <select id="mpesa_environment" name="mpesa_environment" defaultValue={gatewaySettings?.mpesa_environment ?? "sandbox"} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
                         <option value="sandbox">Sandbox (Testing)</option>
                         <option value="production">Production (Live)</option>
                       </select>
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="store_name">Store / School Display Name</Label>
-                      <Input
-                        id="store_name"
-                        name="store_name"
-                        defaultValue={gatewaySettings?.store_name ?? school?.name ?? ""}
-                        placeholder="e.g. Karlisoft Academy"
-                      />
+                      <Input id="store_name" name="store_name" defaultValue={gatewaySettings?.store_name ?? school?.name ?? ""} placeholder="e.g. Karlisoft Academy" />
                     </div>
                   </div>
-
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
                       <Label htmlFor="mpesa_shortcode">Business Shortcode / Paybill</Label>
-                      <Input
-                        id="mpesa_shortcode"
-                        name="mpesa_shortcode"
-                        defaultValue={gatewaySettings?.mpesa_shortcode ?? ""}
-                        placeholder="e.g. 174379 or 400222"
-                      />
+                      <Input id="mpesa_shortcode" name="mpesa_shortcode" defaultValue={gatewaySettings?.mpesa_shortcode ?? ""} placeholder="e.g. 174379 or 400222" />
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="mpesa_till">Till Number (if Buy Goods)</Label>
-                      <Input
-                        id="mpesa_till"
-                        name="mpesa_till"
-                        defaultValue={gatewaySettings?.mpesa_till ?? ""}
-                        placeholder="e.g. 5234567"
-                      />
+                      <Input id="mpesa_till" name="mpesa_till" defaultValue={gatewaySettings?.mpesa_till ?? ""} placeholder="e.g. 5234567" />
                     </div>
                   </div>
-
                   <div className="space-y-1">
                     <Label htmlFor="mpesa_consumer_key">Consumer Key</Label>
-                    <Input
-                      id="mpesa_consumer_key"
-                      name="mpesa_consumer_key"
-                      type="password"
-                      defaultValue={gatewaySettings?.mpesa_consumer_key ?? ""}
-                      placeholder="Enter Daraja Consumer Key"
-                    />
+                    <Input id="mpesa_consumer_key" name="mpesa_consumer_key" type="password" defaultValue={gatewaySettings?.mpesa_consumer_key ?? ""} placeholder="Enter Daraja Consumer Key" />
                   </div>
-
                   <div className="space-y-1">
                     <Label htmlFor="mpesa_consumer_secret">Consumer Secret</Label>
-                    <Input
-                      id="mpesa_consumer_secret"
-                      name="mpesa_consumer_secret"
-                      type="password"
-                      defaultValue={gatewaySettings?.mpesa_consumer_secret ?? ""}
-                      placeholder="Enter Daraja Consumer Secret"
-                    />
+                    <Input id="mpesa_consumer_secret" name="mpesa_consumer_secret" type="password" defaultValue={gatewaySettings?.mpesa_consumer_secret ?? ""} placeholder="Enter Daraja Consumer Secret" />
                   </div>
-
                   <div className="space-y-1">
                     <Label htmlFor="mpesa_passkey">Online Passkey (STK Push)</Label>
-                    <Input
-                      id="mpesa_passkey"
-                      name="mpesa_passkey"
-                      type="password"
-                      defaultValue={gatewaySettings?.mpesa_passkey ?? ""}
-                      placeholder="bfb279f9aa9bdbcf158e97dd71a467cd..."
-                    />
+                    <Input id="mpesa_passkey" name="mpesa_passkey" type="password" defaultValue={gatewaySettings?.mpesa_passkey ?? ""} placeholder="bfb279f9aa9bdbcf158e97dd71a467cd..." />
                   </div>
-
-                  <div className="rounded-lg border border-dashed border-border bg-muted/30 p-3 space-y-2">
+                  <div className="space-y-2 rounded-lg border border-dashed border-border bg-muted/30 p-3">
                     <div className="flex items-center justify-between">
-                      <Label className="text-xs uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+                      <Label className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
                         <Key className="size-3" /> Daraja Instant Callback URL
                       </Label>
                       <Button
@@ -1401,52 +1240,35 @@ function SettingsInner() {
                       >
                         {copiedCallback ? (
                           <>
-                            <Check className="size-3 text-emerald-600 mr-1" /> Copied
+                            <Check className="mr-1 size-3 text-emerald-600" /> Copied
                           </>
                         ) : (
                           <>
-                            <Copy className="size-3 mr-1" /> Copy URL
+                            <Copy className="mr-1 size-3" /> Copy URL
                           </>
                         )}
                       </Button>
                     </div>
-                    <code className="block rounded bg-background p-2 font-mono text-xs break-all text-muted-foreground">
-                      {callbackUrl}
-                    </code>
-                    <p className="text-[11px] text-muted-foreground">
-                      Paste this URL into your Safaricom Daraja portal under Instant Payment Notification (C2B / STK).
-                    </p>
+                    <code className="block break-all rounded bg-background p-2 font-mono text-xs text-muted-foreground">{callbackUrl}</code>
+                    <p className="text-[11px] text-muted-foreground">Paste this URL into your Safaricom Daraja portal under Instant Payment Notification (C2B / STK).</p>
                   </div>
-
-                  <div className="pt-2 border-t border-border">
-                    <h3 className="flex items-center gap-2 font-display text-sm font-semibold mb-2">
+                  <div className="border-t border-border pt-2">
+                    <h3 className="mb-2 flex items-center gap-2 font-display text-sm font-semibold">
                       <MessageCircle className="size-4 text-emerald-600" /> WhatsApp Sender Configuration
                     </h3>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
                         <Label htmlFor="whatsapp_sender">Sender ID / Phone Number</Label>
-                        <Input
-                          id="whatsapp_sender"
-                          name="whatsapp_sender"
-                          defaultValue={gatewaySettings?.whatsapp_sender ?? ""}
-                          placeholder="e.g. 254712345678 or Karlisoft"
-                        />
+                        <Input id="whatsapp_sender" name="whatsapp_sender" defaultValue={gatewaySettings?.whatsapp_sender ?? ""} placeholder="e.g. 254712345678 or Karlisoft" />
                       </div>
                       <div className="space-y-1">
                         <Label htmlFor="whatsapp_api_key">WhatsApp API Key / Token</Label>
-                        <Input
-                          id="whatsapp_api_key"
-                          name="whatsapp_api_key"
-                          type="password"
-                          defaultValue={gatewaySettings?.whatsapp_api_key ?? ""}
-                          placeholder="Cloud API Bearer Token"
-                        />
+                        <Input id="whatsapp_api_key" name="whatsapp_api_key" type="password" defaultValue={gatewaySettings?.whatsapp_api_key ?? ""} placeholder="Cloud API Bearer Token" />
                       </div>
                     </div>
                   </div>
-
-                  <Button type="submit" className="w-full mt-3" disabled={saveGateways.isPending}>
-                    {saveGateways.isPending ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
+                  <Button type="submit" className="mt-3 w-full" disabled={saveGateways.isPending}>
+                    {saveGateways.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
                     Save Gateway Credentials
                   </Button>
                 </form>
@@ -1458,61 +1280,39 @@ function SettingsInner() {
                 <ShieldCheck className="size-4 text-primary" /> Gateway Integration Status
               </h2>
               <div className="mt-3 space-y-3 text-sm">
-                <div className="rounded-lg border border-border p-3 space-y-1">
+                <div className="space-y-1 rounded-lg border border-border p-3">
                   <div className="flex items-center justify-between">
                     <span className="font-medium">M-Pesa STK Push &amp; C2B</span>
-                    {gatewaySettings?.mpesa_shortcode ? (
-                      <Badge variant="default" className="bg-emerald-600">Active</Badge>
-                    ) : (
-                      <Badge variant="outline">Not configured</Badge>
-                    )}
+                    {gatewaySettings?.mpesa_shortcode ? <Badge variant="default" className="bg-emerald-600">Active</Badge> : <Badge variant="outline">Not configured</Badge>}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Matches Admission No in BillRefNumber, fallback to parent mobile number, or routes to the Unmatched Queue in Fees.
-                  </p>
+                  <p className="text-xs text-muted-foreground">Matches Admission No in BillRefNumber, fallback to parent mobile number, or routes to the Unmatched Queue in Fees.</p>
                 </div>
-
-                <div className="rounded-lg border border-border p-3 space-y-1">
+                <div className="space-y-1 rounded-lg border border-border p-3">
                   <div className="flex items-center justify-between">
                     <span className="font-medium">WhatsApp Reminders &amp; Receipts</span>
-                    {gatewaySettings?.whatsapp_api_key ? (
-                      <Badge variant="default" className="bg-emerald-600">Active</Badge>
-                    ) : (
-                      <Badge variant="outline">Not configured</Badge>
-                    )}
+                    {gatewaySettings?.whatsapp_api_key ? <Badge variant="default" className="bg-emerald-600">Active</Badge> : <Badge variant="outline">Not configured</Badge>}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Sends single or family balance reminders and receipt confirmations directly to registered parent WhatsApp numbers.
-                  </p>
+                  <p className="text-xs text-muted-foreground">Sends single or family balance reminders and receipt confirmations directly to registered parent WhatsApp numbers.</p>
                 </div>
-
-                <div className="rounded-lg border border-border p-3 space-y-1">
+                <div className="space-y-1 rounded-lg border border-border p-3">
                   <div className="flex items-center justify-between">
                     <span className="font-medium">Isolated School ID</span>
-                    <Badge variant="secondary" className="font-mono text-xs truncate max-w-[180px]">
-                      {schoolId ?? "None"}
-                    </Badge>
+                    <Badge variant="secondary" className="max-w-[180px] truncate font-mono text-xs">{schoolId ?? "None"}</Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    All incoming payments and notifications are strictly verified and isolated by this unique ID.
-                  </p>
+                  <p className="text-xs text-muted-foreground">All incoming payments and notifications are strictly verified and isolated by this unique ID.</p>
                 </div>
               </div>
             </section>
           </div>
         </TabsContent>
 
-        {/* TAB 5: NOTICE BOARD PUBLISHER */}
         <TabsContent value="notices" className="mt-4">
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="card-karli p-5">
               <h2 className="flex items-center gap-2 font-display font-semibold">
                 <Bell className="size-4 text-primary" /> Post School Notice / Announcement
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Notices appear on parent portals and the student notice board even if a fee balance exists.
-              </p>
-
+              <p className="mt-1 text-sm text-muted-foreground">Notices appear on parent portals and the student notice board even if a fee balance exists.</p>
               <form
                 className="mt-4 space-y-3"
                 onSubmit={(e) => {
@@ -1523,102 +1323,45 @@ function SettingsInner() {
               >
                 <div className="space-y-1">
                   <Label htmlFor="notice_title">Notice Title</Label>
-                  <Input
-                    id="notice_title"
-                    name="notice_title"
-                    placeholder="e.g. Mid-Term Break & School Re-opening Dates"
-                    required
-                  />
+                  <Input id="notice_title" name="notice_title" placeholder="e.g. Mid-Term Break & School Re-opening Dates" required />
                 </div>
-
                 <div className="space-y-1">
                   <Label htmlFor="notice_body">Announcement Body</Label>
-                  <Textarea
-                    id="notice_body"
-                    name="notice_body"
-                    rows={4}
-                    placeholder="Provide details about the event, exam schedule, fees or important school updates..."
-                    required
-                  />
+                  <Textarea id="notice_body" name="notice_body" rows={4} placeholder="Provide details about the event, exam schedule, fees or important school updates..." required />
                 </div>
-
-                <div className="flex items-center space-x-2 rounded-lg border border-border p-3 bg-muted/20">
-                  <input
-                    type="checkbox"
-                    id="notify_whatsapp"
-                    name="notify_whatsapp"
-                    value="true"
-                    className="size-4 rounded border-gray-300"
-                  />
-                  <label htmlFor="notify_whatsapp" className="text-sm cursor-pointer select-none">
+                <div className="flex items-center space-x-2 rounded-lg border border-border bg-muted/20 p-3">
+                  <input type="checkbox" id="notify_whatsapp" name="notify_whatsapp" value="true" className="size-4 rounded border-gray-300" />
+                  <label htmlFor="notify_whatsapp" className="cursor-pointer select-none text-sm">
                     <span className="font-medium">Broadcast to all parents via WhatsApp</span>
-                    <p className="text-xs text-muted-foreground">
-                      Uses the school's configured WhatsApp Sender ID to notify primary guardian contacts.
-                    </p>
+                    <p className="text-xs text-muted-foreground">Uses the school&apos;s configured WhatsApp Sender ID to notify primary guardian contacts.</p>
                   </label>
                 </div>
-
                 <Button type="submit" className="w-full" disabled={createNotice.isPending || !schoolId}>
-                  {createNotice.isPending ? <Loader2 className="size-4 animate-spin mr-2" /> : <Plus className="size-4 mr-2" />}
-                  Publish Notice
+                  {createNotice.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Bell className="mr-2 size-4" />} Publish Notice
                 </Button>
               </form>
             </section>
 
             <section className="card-karli p-5">
               <h2 className="flex items-center gap-2 font-display font-semibold">
-                <CalendarRange className="size-4 text-primary" /> Active Announcements
+                <Bell className="size-4 text-primary" /> Published Notices
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Current school notices displayed on the parent notice board.
-              </p>
-
               {loadingNotices ? (
-                <div className="flex h-32 items-center justify-center text-muted-foreground text-sm">
-                  <Loader2 className="size-4 animate-spin mr-2" /> Loading notices...
-                </div>
+                <p className="mt-3 text-sm text-muted-foreground">Loading notices...</p>
               ) : (noticesList ?? []).length === 0 ? (
-                <div className="mt-4 rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                  No active notices published yet.
-                </div>
+                <p className="mt-3 text-sm text-muted-foreground">No notices published yet.</p>
               ) : (
-                <div className="mt-4 space-y-3 max-h-[520px] overflow-y-auto">
+                <div className="mt-3 space-y-3">
                   {(noticesList ?? []).map((n) => (
-                    <div key={n.id} className="rounded-lg border border-border p-3.5 space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="font-medium text-sm">{n.title}</p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {new Date(n.created_at).toLocaleDateString(undefined, {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </p>
-                        </div>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          className="size-7 text-muted-foreground hover:text-destructive"
-                          onClick={() => deleteNotice.mutate(n.id)}
-                          disabled={deleteNotice.isPending}
-                        >
+                    <div key={n.id} className="rounded-lg border border-border p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="font-medium">{n.title}</p>
+                        <Button type="button" size="icon" variant="ghost" onClick={() => deleteNotice.mutate(n.id)} aria-label={`Delete ${n.title}`}>
                           <Trash2 className="size-3.5" />
                         </Button>
                       </div>
-
-                      <p className="text-xs text-muted-foreground whitespace-pre-line leading-relaxed">
-                        {n.body}
-                      </p>
-
-                      {n.notify_whatsapp ? (
-                        <div className="flex items-center gap-1 text-[11px] text-emerald-700 font-medium">
-                          <MessageCircle className="size-3" /> WhatsApp broadcast enabled
-                        </div>
-                      ) : null}
+                      <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">{new Date(n.created_at).toLocaleString()}</p>
                     </div>
                   ))}
                 </div>
@@ -1627,27 +1370,18 @@ function SettingsInner() {
           </div>
         </TabsContent>
 
-        {/* TAB 6: MY ACCOUNT */}
         <TabsContent value="account" className="mt-4">
           <div className="grid gap-5 lg:grid-cols-2">
-            {profile?.id ? (
-              <section className="card-karli p-5">
-                <h2 className="flex items-center gap-2 font-display font-semibold">
-                  <PenLine className="size-4 text-primary" /> My digital signature
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Upload a clear photo or scan of your signature. It prints on report cards and merit
-                  lists next to your name.
-                </p>
-                <div className="mt-3 flex items-center gap-4">
-                  {sigData ? (
-                    <img
-                      src={sigData}
-                      alt="Signature preview"
-                      className="h-12 object-contain"
-                    />
-                  ) : null}
+            <section className="card-karli p-5">
+              <h2 className="flex items-center gap-2 font-display font-semibold">
+                <PenLine className="size-4 text-primary" /> My signature
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">Upload your signature — it prints on report cards and merit lists.</p>
+              <div className="mt-3 space-y-3">
+                <div className="flex items-center gap-3">
+                  {sigData ? <img src={sigData} alt="Signature preview" className="h-16 max-w-[220px] rounded-lg border border-border object-contain bg-white p-1" /> : <p className="text-sm text-muted-foreground">No signature yet.</p>}
                   <input
+                    id="sig_file"
                     type="file"
                     accept="image/*"
                     className="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm"
@@ -1655,7 +1389,7 @@ function SettingsInner() {
                       const f = e.target.files?.[0];
                       if (!f) return;
                       try {
-                        setSigData(await fileToDataUrl(f, 420));
+                        setSigData(await fileToDataUrl(f, 480));
                       } catch (err) {
                         toast.error((err as Error).message);
                       } finally {
@@ -1664,23 +1398,20 @@ function SettingsInner() {
                     }}
                   />
                 </div>
-                <Button
-                  type="button"
-                  className="mt-3 w-full"
-                  onClick={() => saveSignature.mutate()}
-                  disabled={saveSignature.isPending || !sigData}
-                >
-                  {saveSignature.isPending ? <Loader2 className="size-4 animate-spin" /> : null} Save
-                  signature
+                <Button type="button" className="w-full" onClick={() => saveSignature.mutate()} disabled={saveSignature.isPending || !sigData}>
+                  {saveSignature.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null} Save signature
                 </Button>
-              </section>
-            ) : null}
+              </div>
+            </section>
 
             <section className="card-karli p-5">
               <h2 className="font-display font-semibold">Support</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Email {KARLI.email}
+                Questions? Contact your school office
+                {school?.phone ? ` · Tel: ${school.phone}` : ""}
+                {school?.email ? ` · Email: ${school.email}` : ""}
               </p>
+              <p className="mt-2 text-sm text-muted-foreground">Signed in as {profile?.full_name ?? "—"}</p>
             </section>
           </div>
         </TabsContent>
@@ -1691,7 +1422,7 @@ function SettingsInner() {
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-border pb-1.5">
+    <div className="flex justify-between gap-3">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="font-medium">{value}</dd>
     </div>
