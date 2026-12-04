@@ -10,7 +10,17 @@ export async function validateStaffAssignments(client: SupabaseClient<Database>,
   ]);
   if (roleError) throw new Error(roleError.message);
   if (!isSuper && (!isHoi || profile?.school_id !== schoolId || forHoi)) throw new Error("You can only manage teachers in your own school.");
+
+  // --- FIX: CREATION — 3 fields only (name + username + password) ---
+  // grades / modules / subjects are all [] here. Allow it, return empty.
+  // Edit will pass real arrays and go through full validation below.
+  const isCreation = gradeIds.length === 0 && modules.length === 0 && subjectIds.length === 0 && !classGrade && !classStream;
+  if (isCreation) {
+    return { gradeIds: [] as string[], subjects: [] as { id: string; grade_id: string | null }[], isSuper: Boolean(isSuper) };
+  }
+
   const allGrades = [...new Set([...gradeIds, ...(classGrade ? [classGrade] : [])])];
+  // Edit still requires grades + modules — this stays. Only creation is exempt above.
   if (!allGrades.length || !modules.length) throw new Error("Select at least one class and module.");
   const moduleOptions = forHoi ? SCHOOL_MODULES.filter((m) => m.key !== "users_schools") : TEACHER_MODULES;
   if (modules.some((m) => !moduleOptions.some((option) => option.key === m))) throw new Error("Choose valid staff modules.");
@@ -35,5 +45,6 @@ export async function validateStaffAssignments(client: SupabaseClient<Database>,
 }
 
 export function subjectAssignmentRows(schoolId: string, teacherId: string, gradeIds: string[], subjects: { id: string; grade_id: string | null }[]) {
+  if (!gradeIds.length || !subjects.length) return [];
   return gradeIds.flatMap((gradeId) => subjects.filter((s) => !s.grade_id || s.grade_id === gradeId).map((s) => ({ school_id: schoolId, teacher_id: teacherId, grade_id: gradeId, subject_id: s.id })));
 }
