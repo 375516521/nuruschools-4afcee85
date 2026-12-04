@@ -24,7 +24,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { KARLI, ksh, scoreToLevel } from "@/lib/karli";
+import { ksh, scoreToLevel } from "@/lib/karli";
 import { familyTotals, memberBalance, siblingDiscountFor, type FamilyPayload } from "@/lib/family";
 
 export const Route = createFileRoute("/parent")({
@@ -69,11 +69,9 @@ function ParentPage() {
 
   const lookup = useMutation({
     mutationFn: async (args: { _adm_no: string; _guardian_phone: string }) => {
-      // 1. Check student match
       const { data: students, error: sErr } = await supabase.rpc("parent_login", args);
       if (sErr) throw sErr;
 
-      // 2. Check if student is in a family
       const { data: famRes } = await supabase.rpc("parent_family", args);
       if (famRes && (famRes as FamilyPayload).family) {
         setFamilyData(famRes as unknown as FamilyPayload);
@@ -205,7 +203,7 @@ function ParentPage() {
         <p className="mt-6 text-center text-xs text-muted-foreground">
           No password required · Fast & direct access
           <br />
-          Technical Support: {KARLI.email}
+          Need help? Contact your school office
         </p>
       </div>
     </div>
@@ -236,7 +234,23 @@ function Dashboard({
   const balance = billed - paid;
   const unlocked = Boolean(summary["unlocked"]);
 
-  // Notices query (visible even when balance > 0)
+  // School contact info - real school, not hardcoded KARLI
+  const { data: schoolInfo } = useQuery({
+    queryKey: ["school-contact", schoolId],
+    enabled: !!schoolId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("schools")
+        .select("name, email, phone, hoi_email, hoi_phone")
+        .eq("id", schoolId!)
+        .maybeSingle();
+      return data;
+    },
+  });
+
+  const schoolEmail = schoolInfo?.email || schoolInfo?.hoi_email;
+  const schoolPhone = schoolInfo?.phone || schoolInfo?.hoi_phone;
+
   const { data: notices } = useQuery({
     queryKey: ["parent-notices", schoolId],
     enabled: !!schoolId,
@@ -251,7 +265,6 @@ function Dashboard({
       ).data ?? [],
   });
 
-  // HOMEWORK QUERY - combined file
   const { data: homeworkList } = useQuery({
     queryKey: ["parent-homework", schoolId, gradeId, gradeName],
     enabled: !!schoolId && (!!gradeId || !!gradeName),
@@ -262,7 +275,7 @@ function Dashboard({
         .eq("school_id", schoolId!)
         .order("due_date", { ascending: true })
         .limit(20);
-      if (gradeId) q = q.eq("grade_id", gradeId);
+      if (gradeId) q = q.eq("class_id", gradeId);
       else q = q.eq("grade_name", gradeName!);
       return (await q).data ?? [];
     },
@@ -306,7 +319,6 @@ function Dashboard({
       </header>
 
       <main className="mx-auto max-w-2xl space-y-5 px-4 py-6">
-        {/* FAMILY BANNER */}
         {familyData && familyData.members.length > 1 && (
           <div className="flex items-center justify-between rounded-lg border border-primary/20 bg-primary/10 p-3.5">
             <div className="flex items-center gap-2.5">
@@ -328,7 +340,6 @@ function Dashboard({
           </div>
         )}
 
-        {/* NOTICE BOARD (ALWAYS VISIBLE EVEN IF BALANCE > 0) */}
         {notices && notices.length > 0 && (
           <section className="card-karli p-5">
             <h2 className="mb-3 flex items-center gap-2 font-display font-semibold">
@@ -354,7 +365,6 @@ function Dashboard({
           </section>
         )}
 
-        {/* VIEW 1: FAMILY DASHBOARD */}
         {viewMode === "family" && familyData && famTotals ? (
           <div className="space-y-5">
             <section className="card-karli p-5">
@@ -398,7 +408,6 @@ function Dashboard({
               )}
             </section>
 
-            {/* INDIVIDUAL CHILD BREAKDOWNS */}
             <section className="space-y-3">
               <h3 className="font-display font-semibold text-sm">Learner Fee Breakdowns</h3>
               {familyData.members.map((kid, idx) => {
@@ -445,7 +454,6 @@ function Dashboard({
             </section>
           </div>
         ) : (
-          /* VIEW 2: SINGLE STUDENT VIEW - WITH TABS */
           <Tabs defaultValue="overview" className="w-full">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="overview" className="gap-2">
@@ -491,11 +499,25 @@ function Dashboard({
                       Clear the outstanding balance of <span className="font-semibold">{ksh(balance)}</span> to unlock
                       this term&apos;s report card, results breakdown, and student ID card.
                     </p>
-                    <Button className="mt-3" variant="outline" asChild>
-                      <a href={`mailto:${KARLI.email}`} target="_blank" rel="noreferrer">
-                        Contact School Office
-                      </a>
-                    </Button>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {schoolPhone && (
+                        <Button variant="outline" size="sm" asChild>
+                          <a href={`tel:${schoolPhone}`}>
+                            Call School ({schoolPhone})
+                          </a>
+                        </Button>
+                      )}
+                      {schoolEmail && (
+                        <Button variant="outline" size="sm" asChild>
+                          <a href={`mailto:${schoolEmail}`}>
+                            Email School ({schoolEmail})
+                          </a>
+                        </Button>
+                      )}
+                      {!schoolPhone && !schoolEmail && (
+                        <p className="text-xs text-muted-foreground">Contact School Office</p>
+                      )}
+                    </div>
                   </div>
                 ) : results.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No marks published for this term yet.</p>
@@ -559,7 +581,11 @@ function Dashboard({
           </Tabs>
         )}
 
-        <p className="pb-6 text-center text-xs text-muted-foreground">Questions or inquiries? Email {KARLI.email}</p>
+        <p className="pb-6 text-center text-xs text-muted-foreground">
+          Questions or inquiries? Contact {schoolInfo?.name || "School Office"}
+          {schoolPhone ? ` · Tel: ${schoolPhone}` : ""}
+          {schoolEmail ? ` · Email: ${schoolEmail}` : ""}
+        </p>
       </main>
     </div>
   );
