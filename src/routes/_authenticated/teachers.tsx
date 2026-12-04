@@ -39,6 +39,16 @@ export const Route = createFileRoute("/_authenticated/teachers")({
 
 const NONE = "__none__";
 
+// Strong password: 8+ chars, uppercase + lowercase + number + symbol
+function validatePassword(pw: string): string | null {
+  if (pw.length < 8) return "Password must be at least 8 characters.";
+  if (!/[A-Z]/.test(pw)) return "Password must include an uppercase letter.";
+  if (!/[a-z]/.test(pw)) return "Password must include a lowercase letter.";
+  if (!/[0-9]/.test(pw)) return "Password must include a number.";
+  if (!/[^A-Za-z0-9]/.test(pw)) return "Password must include a symbol (e.g. ! @ #).";
+  return null;
+}
+
 function TeachersPage() {
   const { data: session } = useSession();
   const roles = session?.roles ?? [];
@@ -66,11 +76,13 @@ function TeachersInner() {
   const callCreate = useServerFn(createTeacherAccount);
   const callUpdate = useServerFn(updateTeacherAccess);
   const formRef = useRef<HTMLFormElement>(null);
+
   const [editing, setEditing] = useState<Teacher | null>(null);
   const [editGrades, setEditGrades] = useState<string[]>([]);
   const [editSubjects, setEditSubjects] = useState<string[]>([]);
   const [editModules, setEditModules] = useState<string[]>([]);
   const [editActive, setEditActive] = useState(true);
+
   const update = useMutation({
     mutationFn: async () => {
       if (!editing) throw new Error("Choose a teacher.");
@@ -79,12 +91,6 @@ function TeachersInner() {
     onSuccess: () => { toast.success("Teacher assignments saved."); setEditing(null); void qc.invalidateQueries({ queryKey: ["t-list"] }); void qc.invalidateQueries({ queryKey: ["hoi-access"] }); void qc.invalidateQueries({ queryKey: ["signatories"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
-
-  const [tGrades, setTGrades] = useState<string[]>([]);
-  const [tSubjects, setTSubjects] = useState<string[]>([]);
-  const [tModules, setTModules] = useState<string[]>([]);
-  const [ctGrade, setCtGrade] = useState(NONE);
-  const [ctStream, setCtStream] = useState(NONE);
 
   const { data: streams } = useQuery({
     queryKey: ["t-streams", schoolId],
@@ -122,38 +128,40 @@ function TeachersInner() {
   const sName = (id: string | null) => (id ? (streams?.find((s) => s.id === id)?.name ?? "") : "");
   const subName = (id: string) => subjects?.find((s) => s.id === id)?.name ?? "";
   const modLabel = (k: string) => TEACHER_MODULES.find((m) => m.key === k)?.label ?? k;
-  const visibleSubjects = (subjects ?? []).filter((s) => !s.grade_id || tGrades.includes(s.grade_id));
 
+  // --- CREATE: ONLY 3 FIELDS ---
+  // No grade / subject / module / email required at creation.
+  // Assignments are done later via Edit (pencil) or Class Teachers.
   const create = useMutation({
     mutationFn: async (form: FormData) => {
       if (!schoolId) throw new Error("Choose a school first.");
-      if (tGrades.length === 0) throw new Error("Select at least one class this teacher teaches.");
-      if (tSubjects.length === 0) throw new Error("Select at least one learning area.");
-      if (tModules.length === 0) throw new Error("Select at least one module this teacher may open.");
+      const fullName = String(form.get("name") ?? "").trim();
+      const username = String(form.get("username") ?? "").trim();
+      const password = String(form.get("password") ?? "");
+      if (!fullName) throw new Error("Enter the teacher's full name.");
+      if (!username) throw new Error("Enter a username.");
+      if (!/^[A-Za-z0-9._-]{3,40}$/.test(username)) throw new Error("Username must be 3-40 chars: letters, numbers, . _ - only.");
+      const pwErr = validatePassword(password);
+      if (pwErr) throw new Error(pwErr);
       return callCreate({
         data: {
           school_id: schoolId,
-          full_name: String(form.get("name") ?? "").trim(),
-          email: String(form.get("email") ?? "").trim(),
-          username: String(form.get("username") ?? "").trim() || null,
-          password: String(form.get("password") ?? ""),
-          phone: String(form.get("phone") ?? "").trim() || null,
-          tsc_number: String(form.get("tsc") ?? "").trim() || null,
-          subject_ids: tSubjects,
-          grade_ids: tGrades,
-          modules: tModules,
-          class_teacher_grade_id: ctGrade === NONE ? null : ctGrade,
-          class_teacher_stream_id: ctGrade === NONE || ctStream === NONE ? null : ctStream,
+          full_name: fullName,
+          email: null,
+          username,
+          password,
+          phone: null,
+          tsc_number: null,
+          subject_ids: [],
+          grade_ids: [],
+          modules: [],
+          class_teacher_grade_id: null,
+          class_teacher_stream_id: null,
         },
       });
     },
     onSuccess: (r) => {
-      toast.success(`Login verified. ${r.email} (username ${r.username}) can sign in now.`);
-      setTGrades([]);
-      setTSubjects([]);
-      setTModules([]);
-      setCtGrade(NONE);
-      setCtStream(NONE);
+      toast.success(`Teacher created. ${r.username} can sign in now.`);
       formRef.current?.reset();
       void qc.invalidateQueries({ queryKey: ["t-list"] });
       void qc.invalidateQueries({ queryKey: ["signatories"] });
@@ -202,19 +210,10 @@ function TeachersInner() {
   });
   const teacherUsers = (info?.teachers ?? []).filter((t) => t.user_id && t.is_active);
 
-  function toggle(list: string[], set: (f: (p: string[]) => string[]) => void, id: string, on: boolean) {
-    void list;
-    set((p) => (on ? [...p, id] : p.filter((x) => x !== id)));
-  }
-
   return (
     <AppShell title="Teachers" subtitle="Teacher logins, classes, learning areas, modules and class teachers">
       {!schoolId ? (
         <div className="card-karli p-5 text-sm text-muted-foreground">Choose a school first using the school switcher.</div>
-      ) : infoError ? (
-        <div className="card-karli p-5 text-sm text-destructive">
-          Could not load teachers: {infoError.message}
-        </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
           <section className="card-karli p-5">
@@ -222,7 +221,7 @@ function TeachersInner() {
               <UserPlus className="size-4 text-primary" /> Create a teacher
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              The login is tested straight away, so the teacher can sign in with their email or username and this password.
+              Only 3 fields. Teacher signs in with username + password. Assign classes / subjects / modules later with the pencil icon.
             </p>
             <form
               ref={formRef}
@@ -232,64 +231,10 @@ function TeachersInner() {
                 create.mutate(new FormData(e.currentTarget));
               }}
             >
-              <Input name="name" placeholder="Full name" required />
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Input name="email" type="email" placeholder="Email (login)" required />
-                <Input name="username" placeholder="Username (optional)" pattern="[A-Za-z0-9._\-]{3,40}" />
-              </div>
-              <div className="grid gap-2 sm:grid-cols-3">
-                <Input name="phone" placeholder="Phone" />
-                <Input name="tsc" placeholder="TSC number" />
-                <Input name="password" minLength={8} placeholder="Temporary password" required />
-              </div>
-
-              <Picker title="Classes taught (required)">
-                {(grades ?? []).map((g) => (
-                  <label key={g.id} className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={tGrades.includes(g.id)} onCheckedChange={(v) => toggle(tGrades, setTGrades, g.id, !!v)} />
-                    {g.name}
-                  </label>
-                ))}
-              </Picker>
-              <Picker title="Learning areas taught (required)">
-                {visibleSubjects.map((s) => (
-                  <label key={s.id} className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={tSubjects.includes(s.id)} onCheckedChange={(v) => toggle(tSubjects, setTSubjects, s.id, !!v)} />
-                    {s.name}
-                    {s.grade_id ? <span className="text-xs text-muted-foreground">({gName(s.grade_id)})</span> : null}
-                  </label>
-                ))}
-                {visibleSubjects.length === 0 ? <p className="text-sm text-muted-foreground">Pick classes first.</p> : null}
-              </Picker>
-              <Picker title="Modules they may open (required)">
-                {TEACHER_MODULES.map((m) => (
-                  <label key={m.key} className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={tModules.includes(m.key)} onCheckedChange={(v) => toggle(tModules, setTModules, m.key, !!v)} />
-                    {m.label}
-                  </label>
-                ))}
-              </Picker>
-              <div className="rounded-lg border border-border p-2">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">Class teacher of (optional)</p>
-                <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
-                  <Select value={ctGrade} onValueChange={(v) => { setCtGrade(v); setCtStream(NONE); }}>
-                    <SelectTrigger><SelectValue placeholder="Not a class teacher" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>Not a class teacher</SelectItem>
-                      {(grades ?? []).map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                  <Select value={ctStream} onValueChange={setCtStream} disabled={ctGrade === NONE}>
-                    <SelectTrigger><SelectValue placeholder="Whole grade" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>Whole grade</SelectItem>
-                      {(streams ?? []).filter((s) => s.grade_id === ctGrade).map((s) => (
-                        <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+              <Input name="name" placeholder="Full name *" required />
+              <Input name="username" placeholder="Username * — e.g. j.mwangi" pattern="[A-Za-z0-9._\-]{3,40}" required />
+              <Input name="password" type="password" minLength={8} placeholder="Password * — 8+ chars, Aa, 1, symbol" required />
+              <p className="text-xs text-muted-foreground">Password needs: 8+ characters, uppercase, lowercase, number, and a symbol.</p>
               <Button type="submit" className="w-full" disabled={create.isPending}>
                 {create.isPending ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />} Create teacher login
               </Button>
@@ -320,7 +265,7 @@ function TeachersInner() {
                       <SelectTrigger className="w-[220px]"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value={NONE}>No class teacher</SelectItem>
-                        {teacherUsers.map((t) => <SelectItem key={t.id} value={t.user_id!}>{t.full_name}</SelectItem>)}
+                        {teacherUsers.map((t) => <SelectItem key={t.id} value={t.user_id ?? NONE}>{t.full_name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
@@ -335,8 +280,11 @@ function TeachersInner() {
               <ShieldCheck className="size-4 text-primary" /> Teachers in this school
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              To change an existing teacher&apos;s classes or modules, use Settings → Staff &amp; access, or create them again with the same email.
+              Use the pencil icon to assign classes, learning areas and modules after creating the account.
             </p>
+            {infoError ? (
+              <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{infoError.message}</p>
+            ) : null}
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs uppercase text-muted-foreground">
@@ -352,14 +300,14 @@ function TeachersInner() {
                     return (
                       <tr key={t.id} className="border-t border-border align-top">
                         <td className="py-2 font-medium">{t.full_name}{!t.is_active ? <Badge variant="secondary" className="ml-2">Inactive</Badge> : null}</td>
-                        <td className="py-2 text-muted-foreground">{t.email}</td>
+                        <td className="py-2 text-muted-foreground">{t.email ?? "—"}</td>
                         <td className="py-2">
                           {cts.length ? cts.map((c) => <Badge key={c.id} className="mr-1">{gName(c.grade_id)} {sName(c.stream_id)}</Badge>) : "—"}
                         </td>
                         <td className="py-2">{gIds.map(gName).filter(Boolean).join(", ") || "—"}</td>
                         <td className="py-2">{subIds.map(subName).filter(Boolean).join(", ") || "—"}</td>
                         <td className="py-2">{(acc?.modules ?? []).map(modLabel).join(", ") || "Not assigned"}</td>
-                         <td><Button variant="ghost" size="icon" aria-label={`Edit ${t.full_name}`} title="Edit teacher" onClick={() => { setEditing(t); setEditGrades(gIds); setEditSubjects(subIds); setEditModules(acc?.modules ?? []); setEditActive(t.is_active); }}><Pencil className="size-4" /></Button></td>
+                        <td><Button variant="ghost" size="icon" aria-label={`Edit ${t.full_name}`} title="Edit teacher" onClick={() => { setEditing(t); setEditGrades(gIds); setEditSubjects(subIds); setEditModules(acc?.modules ?? []); setEditActive(t.is_active); }}><Pencil className="size-4" /></Button></td>
                       </tr>
                     );
                   })}
