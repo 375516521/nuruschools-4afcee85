@@ -1,7 +1,16 @@
 import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/react-start";
-
 import { renderErrorPage } from "./lib/error-page";
 import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
+
+// Fallback bridge: ensure server functions have SUPABASE_URL & SUPABASE_PUBLISHABLE_KEY
+if (typeof process !== "undefined" && process.env) {
+  if (!process.env["SUPABASE_URL"] && process.env["VITE_SUPABASE_URL"]) {
+    process.env["SUPABASE_URL"] = process.env["VITE_SUPABASE_URL"];
+  }
+  if (!process.env["SUPABASE_PUBLISHABLE_KEY"] && process.env["VITE_SUPABASE_PUBLISHABLE_KEY"]) {
+    process.env["SUPABASE_PUBLISHABLE_KEY"] = process.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  }
+}
 
 const errorMiddleware = createMiddleware().server(async ({ next, request }) => {
   try {
