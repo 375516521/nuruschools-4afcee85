@@ -29,6 +29,12 @@ function requireSameSchool(isSuper: boolean, isHoi: boolean, mySchoolId: string 
   if (!isSuper && (!isHoi || mySchoolId !== schoolId)) throw new Error(msg);
 }
 
+const strongPassword = z.string().min(8, "Password must be at least 8 characters.").max(72)
+  .regex(/[A-Z]/, "Password must include an uppercase letter.")
+  .regex(/[a-z]/, "Password must include a lowercase letter.")
+  .regex(/[0-9]/, "Password must include a number.")
+  .regex(/[^A-Za-z0-9]/, "Password must include a symbol (e.g. ! @ #).");
+
 // ---------- 1. Update Staff Access ----------
 
 const staffAccessSchema = z.object({
@@ -85,9 +91,9 @@ export const updateStaffAccess = createServerFn({ method: "POST" })
 const teacherSchema = z.object({
   school_id: z.string().uuid(),
   full_name: z.string().trim().min(2).max(80),
-  email: z.string().trim().email().max(120),
+  email: z.string().trim().email().max(120).optional().nullable(),
   username: z.string().trim().min(3).max(40).regex(/^[a-z0-9._-]+$/i, "Letters, numbers, dot, dash and underscore only").optional().nullable(),
-  password: z.string().min(8).max(72),
+  password: strongPassword,
   phone: z.string().trim().max(20).optional().nullable(),
   tsc_number: z.string().trim().max(30).optional().nullable(),
   subject_ids: z.array(z.string().uuid()).max(60).default([]),
@@ -103,17 +109,17 @@ export const createTeacherAccount = createServerFn({ method: "POST" })
     try { return teacherSchema.parse(input); }
     catch (e: any) {
       const issue = e?.issues?.[0];
+      if (issue?.path?.includes("password")) throw new Error(issue?.message ?? "Password: 8+ chars, uppercase, lowercase, number, and symbol.");
       if (issue?.path?.includes("email")) throw new Error("Enter a valid email address.");
-      if (issue?.path?.includes("password")) throw new Error("Password must be at least 8 characters.");
       if (issue?.path?.includes("username")) throw new Error("Username: letters, numbers, dot, dash and underscore only, 3-40 chars.");
       if (issue?.path?.includes("full_name")) throw new Error("Enter the teacher's full name.");
       throw new Error("Check the form and try again.");
     }
   })
   .handler(async ({ data, context }) => {
-    if (!data.subject_ids.length) throw new Error("Select at least one learning area.");
-    if (!data.grade_ids.length) throw new Error("Select at least one grade.");
-    if (!data.modules.length) throw new Error("Select at least one module.");
+    // Creation is 3 fields only: name + username + password.
+    // Grades / subjects / modules are assigned later via Edit. Do NOT block here.
+    if (!data.username?.trim()) throw new Error("Enter a username.");
 
     const { validateStaffAssignments, subjectAssignmentRows } = await import("./staff-validation.server");
     let validated: Awaited<ReturnType<typeof validateStaffAssignments>>;
@@ -127,20 +133,24 @@ export const createTeacherAccount = createServerFn({ method: "POST" })
     data.grade_ids = validated.gradeIds;
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const email = data.email.toLowerCase();
-    const username = (data.username ?? email.split("@")[0] ?? "").toLowerCase();
+    // Supabase Auth needs an email, so build a synthetic one from username if no real email given.
+    const username = data.username.trim().toLowerCase();
+    const email = (data.email?.trim().toLowerCase() || `${username}@teachers.karlisoft.local`);
 
     const { data: clash } = await supabaseAdmin.from("profiles").select("id, email").ilike("username", username).maybeSingle();
-    if (clash && clash.email?.toLowerCase() !== email) throw new Error("That username is already used in another school.");
+    if (clash) throw new Error("That username is already taken.");
 
-    const { data: existing, error: lookupError } = await supabaseAdmin.from("profiles").select("id").ilike("email", email).maybeSingle();
-    if (lookupError) throw friendlyDbError(lookupError.message, "Could not check email.");
-    if (existing) throw new Error("This email already has an account. Edit the existing teacher instead.");
+    // Only check real email for duplicates — synthetic emails are unique per username.
+    if (data.email) {
+      const { data: existing, error: lookupError } = await supabaseAdmin.from("profiles").select("id").ilike("email", email).maybeSingle();
+      if (lookupError) throw friendlyDbError(lookupError.message, "Could not check email.");
+      if (existing) throw new Error("This email already has an account. Edit the existing teacher instead.");
+    }
 
     const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({ email, password: data.password, email_confirm: true, user_metadata: { full_name: data.full_name } });
     if (createError || !created.user) {
       const m = (createError?.message || "").toLowerCase();
-      if (m.includes("already") || m.includes("exists")) throw new Error("This email already has an account. Edit the existing teacher instead.");
+      if (m.includes("already") || m.includes("exists")) throw new Error("This username / email already has an account. Edit the existing teacher instead.");
       throw new Error(createError?.message ?? "Could not create teacher login.");
     }
     const userId = created.user.id;
@@ -255,7 +265,7 @@ const editStaffDetailsSchema = z.object({
   school_id: z.string().uuid(),
   full_name: z.string().trim().min(2).max(80).optional(),
   username: z.string().trim().min(3).max(40).regex(/^[a-z0-9._-]+$/i, "Letters, numbers, dot, dash and underscore only").optional().nullable(),
-  password: z.string().min(8).max(72).optional().nullable(),
+  password: strongPassword.optional().nullable(),
   phone: z.string().trim().max(20).optional().nullable(),
   tsc_number: z.string().trim().max(30).optional().nullable(),
 });
@@ -366,7 +376,6 @@ export const deleteTeacher = createServerFn({ method: "POST" })
     const { data: teacher } = await supabaseAdmin.from("teachers").select("id, user_id").eq("user_id", data.user_id).eq("school_id", data.school_id).maybeSingle();
     if (!teacher) throw new Error("Teacher not found in this school.");
 
-    // Clean children first, then auth - in this order to avoid orphans
     await supabaseAdmin.from("class_teachers").delete().eq("teacher_user_id", data.user_id);
     await supabaseAdmin.from("teacher_subjects").delete().eq("teacher_id", teacher.id);
     await supabaseAdmin.from("hoi_access").delete().eq("user_id", data.user_id).eq("school_id", data.school_id);
@@ -411,16 +420,15 @@ export const deleteHoi = createServerFn({ method: "POST" })
 const resetPasswordSchema = z.object({
   user_id: z.string().uuid(),
   school_id: z.string().uuid(),
-  new_password: z.string().min(8).max(72),
+  new_password: strongPassword,
 });
 
 export const resetTeacherPassword = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => {
-    try { return resetPasswordSchema.parse(input); } catch { throw new Error("New password must be at least 8 characters."); }
+    try { return resetPasswordSchema.parse(input); } catch (e: any) { throw new Error(e?.issues?.[0]?.message ?? "New password: 8+ chars, uppercase, lowercase, number, and symbol."); }
   })
   .handler(async ({ data, context }) => {
-    // HOI (own school) OR Super Admin can reset a teacher
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { isSuper, isHoi, mySchoolId } = await getMyRoles(context.supabase, context.userId);
     requireSameSchool(isSuper, isHoi, mySchoolId, data.school_id, "You can only reset passwords for teachers in your own school.");
@@ -432,7 +440,6 @@ export const resetTeacherPassword = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.auth.admin.updateUserById(data.user_id, { password: data.new_password });
     if (error) throw new Error("Could not reset password: " + error.message);
 
-    // Force teacher to change it on next login for security
     await supabaseAdmin.from("profiles").update({ must_change_password: true }).eq("id", data.user_id);
     await supabaseAdmin.from("audit_logs").insert({ school_id: data.school_id, user_id: context.userId, action: "teacher_password_reset", entity: "teachers", entity_id: teacher.id });
     return { ok: true as const, message: "Password reset. Give the teacher the new password - they will be asked to change it on next login." };
@@ -441,10 +448,9 @@ export const resetTeacherPassword = createServerFn({ method: "POST" })
 export const resetHoiPassword = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => {
-    try { return resetPasswordSchema.parse(input); } catch { throw new Error("New password must be at least 8 characters."); }
+    try { return resetPasswordSchema.parse(input); } catch (e: any) { throw new Error(e?.issues?.[0]?.message ?? "New password: 8+ chars, uppercase, lowercase, number, and symbol."); }
   })
   .handler(async ({ data, context }) => {
-    // ONLY Super Admin can reset an HOI
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { isSuper } = await getMyRoles(context.supabase, context.userId);
     if (!isSuper) throw new Error("Only Super Admin can reset an HOI password.");
