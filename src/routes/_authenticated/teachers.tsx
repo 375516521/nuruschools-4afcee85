@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Loader2, UserPlus, Star, ShieldCheck, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -35,8 +36,6 @@ export const Route = createFileRoute("/_authenticated/teachers")({
     ],
   }),
 });
-
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const NONE = "__none__";
 
@@ -66,6 +65,7 @@ function TeachersInner() {
   const { data: grades } = useAllowedGrades(schoolId, isSuper, myAccess ?? null);
   const callCreate = useServerFn(createTeacherAccount);
   const callUpdate = useServerFn(updateTeacherAccess);
+  const formRef = useRef<HTMLFormElement>(null);
   const [editing, setEditing] = useState<Teacher | null>(null);
   const [editGrades, setEditGrades] = useState<string[]>([]);
   const [editSubjects, setEditSubjects] = useState<string[]>([]);
@@ -147,14 +147,14 @@ function TeachersInner() {
         },
       });
     },
-    onSuccess: (r, form) => {
+    onSuccess: (r) => {
       toast.success(`Login verified. ${r.email} (username ${r.username}) can sign in now.`);
       setTGrades([]);
       setTSubjects([]);
       setTModules([]);
       setCtGrade(NONE);
       setCtStream(NONE);
-      void form;
+      formRef.current?.reset();
       void qc.invalidateQueries({ queryKey: ["t-list"] });
       void qc.invalidateQueries({ queryKey: ["signatories"] });
     },
@@ -179,7 +179,6 @@ function TeachersInner() {
           teacher_user_id: v.userId,
         });
         if (error) throw error;
-        // Make sure the class teacher can open their own class.
         const acc = (info?.access ?? []).find((a) => a.user_id === v.userId);
         if (acc && acc.grade_ids.length && !acc.grade_ids.includes(v.gradeId)) {
           await supabase.from("hoi_access").update({ grade_ids: [...acc.grade_ids, v.gradeId] }).eq("user_id", v.userId);
@@ -195,7 +194,6 @@ function TeachersInner() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // Every class (grade + stream, or grade alone when it has no streams).
   const classes = (grades ?? []).flatMap((g) => {
     const st = (streams ?? []).filter((s) => s.grade_id === g.id);
     return st.length
@@ -213,6 +211,10 @@ function TeachersInner() {
     <AppShell title="Teachers" subtitle="Teacher logins, classes, learning areas, modules and class teachers">
       {!schoolId ? (
         <div className="card-karli p-5 text-sm text-muted-foreground">Choose a school first using the school switcher.</div>
+      ) : infoError ? (
+        <div className="card-karli p-5 text-sm text-destructive">
+          Could not load teachers: {infoError.message}
+        </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
           <section className="card-karli p-5">
@@ -223,6 +225,7 @@ function TeachersInner() {
               The login is tested straight away, so the teacher can sign in with their email or username and this password.
             </p>
             <form
+              ref={formRef}
               className="mt-3 space-y-2"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -317,7 +320,7 @@ function TeachersInner() {
                       <SelectTrigger className="w-[220px]"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value={NONE}>No class teacher</SelectItem>
-                        {teacherUsers.map((t) => <SelectItem key={t.id} value={t.user_id ?? NONE}>{t.full_name}</SelectItem>)}
+                        {teacherUsers.map((t) => <SelectItem key={t.id} value={t.user_id!}>{t.full_name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
