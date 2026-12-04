@@ -48,7 +48,7 @@ function LibraryPage() {
   const [studentId, setStudentId] = useState("");
   const [q, setQ] = useState("");
 
-  const { data: books } = useQuery({
+  const { data: books, isLoading: booksLoading } = useQuery({
     queryKey: ["library-books", schoolId],
     enabled: !!schoolId,
     queryFn: async () =>
@@ -87,13 +87,13 @@ function LibraryPage() {
 
   const addBook = useMutation({
     mutationFn: async (form: FormData) => {
-      const title = String(form.get("title") ?? "").trim().toUpperCase();
+      const title = String(form.get("title") ?? "").trim();
       if (!title) throw new Error("Enter the book title.");
       const copies = Math.max(1, Number(form.get("total_copies") ?? 1));
       const { error } = await supabase.from("library_books").insert({
         school_id: schoolId!,
         title,
-        author: String(form.get("author") ?? "").trim().toUpperCase() || null,
+        author: String(form.get("author") ?? "").trim() || null,
         isbn: String(form.get("isbn") ?? "").trim() || null,
         category: String(form.get("category") ?? "").trim() || null,
         shelf: String(form.get("shelf") ?? "").trim() || null,
@@ -105,7 +105,7 @@ function LibraryPage() {
     onSuccess: () => {
       toast.success("Book added to the catalogue.");
       setOpen(false);
-      void qc.invalidateQueries({ queryKey: ["library-books"] });
+      void qc.invalidateQueries({ queryKey: ["library-books", schoolId] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -115,6 +115,13 @@ function LibraryPage() {
       if (!issueFor || !studentId) throw new Error("Choose a learner.");
       const book = (books ?? []).find((b) => b.id === issueFor.id);
       if (!book || book.available_copies < 1) throw new Error("No copies available.");
+
+      // Prevent same student borrowing same book twice
+      const alreadyOut = (loans ?? []).some(
+        (l) => l.book_id === issueFor.id && l.student_id === studentId
+      );
+      if (alreadyOut) throw new Error("This learner already has this book out.");
+
       const due = new Date();
       due.setDate(due.getDate() + 14);
       const { error } = await supabase.from("library_loans").insert({
@@ -134,8 +141,8 @@ function LibraryPage() {
       toast.success("Book issued — due in 14 days.");
       setIssueFor(null);
       setStudentId("");
-      void qc.invalidateQueries({ queryKey: ["library-books"] });
-      void qc.invalidateQueries({ queryKey: ["library-loans"] });
+      void qc.invalidateQueries({ queryKey: ["library-books", schoolId] });
+      void qc.invalidateQueries({ queryKey: ["library-loans", schoolId] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -157,8 +164,8 @@ function LibraryPage() {
     },
     onSuccess: () => {
       toast.success("Return recorded.");
-      void qc.invalidateQueries({ queryKey: ["library-books"] });
-      void qc.invalidateQueries({ queryKey: ["library-loans"] });
+      void qc.invalidateQueries({ queryKey: ["library-books", schoolId] });
+      void qc.invalidateQueries({ queryKey: ["library-loans", schoolId] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -166,6 +173,9 @@ function LibraryPage() {
   const filtered = (books ?? []).filter((b) =>
     `${b.title} ${b.author ?? ""} ${b.isbn ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()),
   );
+
+  // Compare dates only, not time - due today is NOT overdue
+  const todayStr = new Date().toISOString().slice(0, 10);
 
   return (
     <AppShell
@@ -244,7 +254,13 @@ function LibraryPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.length === 0 ? (
+            {booksLoading ? (
+              <TableRow>
+                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                  <Loader2 className="mx-auto mb-2 size-6 animate-spin" /> Loading books...
+                </TableCell>
+              </TableRow>
+            ) : filtered.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
                   <BookOpen className="mx-auto mb-2 size-6" /> No books catalogued yet.
@@ -253,8 +269,8 @@ function LibraryPage() {
             ) : (
               filtered.map((b) => (
                 <TableRow key={b.id}>
-                  <TableCell className="font-medium uppercase">{b.title}</TableCell>
-                  <TableCell className="uppercase">{b.author ?? "—"}</TableCell>
+                  <TableCell className="font-medium">{b.title}</TableCell>
+                  <TableCell>{b.author ?? "—"}</TableCell>
                   <TableCell>{b.category ?? "—"}</TableCell>
                   <TableCell>{b.shelf ?? "—"}</TableCell>
                   <TableCell className="text-right">
@@ -301,13 +317,13 @@ function LibraryPage() {
             ) : (
               (loans ?? []).map((l) => {
                 const st = (l as { students?: { adm_no?: string; first_name?: string; last_name?: string } }).students;
-                const overdue = l.due_on ? new Date(l.due_on) < new Date() : false;
+                const overdue = l.due_on ? l.due_on < todayStr : false;
                 return (
                   <TableRow key={l.id}>
-                    <TableCell className="font-medium uppercase">
+                    <TableCell className="font-medium">
                       {(l as { library_books?: { title?: string } }).library_books?.title ?? "—"}
                     </TableCell>
-                    <TableCell className="uppercase">
+                    <TableCell>
                       {st ? `${st.first_name} ${st.last_name} (${st.adm_no})` : "—"}
                     </TableCell>
                     <TableCell>{l.borrowed_on}</TableCell>
@@ -340,7 +356,7 @@ function LibraryPage() {
               <SelectTrigger>
                 <SelectValue placeholder="Select learner" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-h-72">
                 {(students ?? []).map((s) => (
                   <SelectItem key={s.id} value={s.id}>
                     {s.adm_no} — {s.first_name} {s.last_name}
