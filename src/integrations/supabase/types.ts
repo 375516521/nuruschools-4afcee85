@@ -902,6 +902,130 @@ export type Database = {
           },
         ]
       }
+      homework: {
+        Row: {
+          attachment_url: string | null
+          class_id: string
+          created_at: string | null
+          due_date: string
+          id: string
+          instructions: string
+          max_marks: number
+          school_id: string
+          subject_id: string
+          teacher_id: string | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          attachment_url?: string | null
+          class_id: string
+          created_at?: string | null
+          due_date: string
+          id?: string
+          instructions: string
+          max_marks?: number
+          school_id: string
+          subject_id: string
+          teacher_id?: string | null
+          title: string
+        }
+        Update: {
+          attachment_url?: string | null
+          class_id?: string
+          created_at?: string | null
+          due_date?: string
+          id?: string
+          instructions?: string
+          max_marks?: number
+          school_id?: string
+          subject_id?: string
+          teacher_id?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "homework_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "grades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "homework_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "homework_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "homework_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      homework_submissions: {
+        Row: {
+          comment: string | null
+          homework_id: string
+          id: string
+          marks: number | null
+          status: string
+          student_id: string
+          submission_text: string | null
+          submission_url: string | null
+          submitted_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          comment?: string | null
+          homework_id: string
+          id?: string
+          marks?: number | null
+          status?: string
+          student_id: string
+          submission_text?: string | null
+          submission_url?: string | null
+          submitted_at?: string | null
+        }
+        Update: {
+          comment?: string | null
+          homework_id?: string
+          id?: string
+          marks?: number | null
+          status?: string
+          student_id?: string
+          submission_text?: string | null
+          submission_url?: string | null
+          submitted_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "homework_submissions_homework_id_fkey"
+            columns: ["homework_id"]
+            isOneToOne: false
+            referencedRelation: "homework"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "homework_submissions_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       library_books: {
         Row: {
           author: string | null
@@ -2008,6 +2132,144 @@ export type Database = {
             columns: ["school_id"]
             isOneToOne: false
             referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      timetable_settings: {
+        Row: {
+          afternoon_subjects: string[] | null
+          allow_double_science: boolean
+          break_end: string
+          break_start: string
+          class_subject_lessons: Json | null
+          days_per_week: number
+          lesson_duration: number
+          lunch_end: string
+          lunch_start: string
+          max_daily_load: number
+          max_weekly_load: number
+          min_weekly_load: number
+          morning_subjects: string[] | null
+          periods_per_day: number
+          school_id: string
+          start_time: string
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          afternoon_subjects?: string[] | null
+          allow_double_science?: boolean
+          break_end?: string
+          break_start?: string
+          class_subject_lessons?: Json | null
+          days_per_week?: number
+          lesson_duration?: number
+          lunch_end?: string
+          lunch_start?: string
+          max_daily_load?: number
+          max_weekly_load?: number
+          min_weekly_load?: number
+          morning_subjects?: string[] | null
+          periods_per_day?: number
+          school_id: string
+          start_time?: string
+          updated_at?: string | null
+        }
+        Update: {
+          afternoon_subjects?: string[] | null
+          allow_double_science?: boolean
+          break_end?: string
+          break_start?: string
+          class_subject_lessons?: Json | null
+          days_per_week?: number
+          lesson_duration?: number
+          lunch_end?: string
+          lunch_start?: string
+          max_daily_load?: number
+          max_weekly_load?: number
+          min_weekly_load?: number
+          morning_subjects?: string[] | null
+          periods_per_day?: number
+          school_id?: string
+          start_time?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timetable_settings_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: true
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      timetable_slots: {
+        Row: {
+          class_id: string
+          created_at: string | null
+          day: string
+          end_time: string
+          id: string
+          period: number
+          school_id: string
+          start_time: string
+          subject_id: string | null
+          teacher_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          class_id: string
+          created_at?: string | null
+          day: string
+          end_time: string
+          id?: string
+          period: number
+          school_id: string
+          start_time: string
+          subject_id?: string | null
+          teacher_id?: string | null
+        }
+        Update: {
+          class_id?: string
+          created_at?: string | null
+          day?: string
+          end_time?: string
+          id?: string
+          period?: number
+          school_id?: string
+          start_time?: string
+          subject_id?: string | null
+          teacher_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timetable_slots_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "grades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_slots_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_slots_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_slots_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
             referencedColumns: ["id"]
           },
         ]
