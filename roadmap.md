@@ -20,3 +20,8 @@
 - [ ] Expense saving and payroll calculation/persistence/list display work.
 - [ ] HOI and teacher creation use only Name, Username, Password with strong validation and success feedback.
 - [ ] Commit all requested changes before running verification.
+
+# Current request
+- [ ] Verify configured Lovable Cloud URL wiring without exposing credentials.
+- [ ] Fix the reported TypeScript issues and run the production build.
+- [ ] Report the SMS module's actual implementation status and outline the next safe build steps.

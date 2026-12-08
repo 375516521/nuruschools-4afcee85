@@ -61,7 +61,7 @@ export function FamilyLinkDialog({ open, onOpenChange, student, onLinked }: Prop
         const clean = student.guardian_phone.replace(/\D/g, "").slice(-9);
         const { data: siblings } = await supabase
           .from("students")
-          .select("id, adm_no, first_name, last_name, grade, guardian_phone, family_id")
+          .select("id, adm_no, first_name, last_name, grade:grades(name), guardian_phone, family_id")
           .eq("school_id", student.school_id)
           .ilike("guardian_phone", `%${clean}%`)
           .neq("id", student.id);
@@ -82,7 +82,7 @@ export function FamilyLinkDialog({ open, onOpenChange, student, onLinked }: Prop
     try {
       const { data } = await supabase
         .from("students")
-        .select("id, adm_no, first_name, last_name, grade, guardian_phone, family_id")
+        .select("id, adm_no, first_name, last_name, grade:grades(name), guardian_phone, family_id")
         .eq("school_id", student.school_id)
         .or(`adm_no.ilike.%${searchTerm}%,first_name.ilike.%${searchTerm}%,last_name.ilike.%${searchTerm}%,guardian_phone.ilike.%${searchTerm}%`)
         .neq("id", student.id)
@@ -113,9 +113,10 @@ export function FamilyLinkDialog({ open, onOpenChange, student, onLinked }: Prop
           .insert({
             school_id: student.school_id,
             fam_no: code,
-            primary_parent_name: student.first_name + " " + student.last_name + " Parent",
-            primary_parent_phone: student.guardian_phone,
-          } as any)
+            primary_phone: student.guardian_phone || null,
+            sibling_discount_type: "none",
+            sibling_discount_value: 0,
+          })
           .select()
           .single();
 
@@ -125,7 +126,7 @@ export function FamilyLinkDialog({ open, onOpenChange, student, onLinked }: Prop
 
       const { error: updateErr } = await supabase
         .from("students")
-        .update({ family_id: familyId } as any)
+        .update({ family_id: familyId })
         .in("id", selectedIds);
 
       if (updateErr) throw new Error(updateErr.message);
@@ -196,7 +197,7 @@ export function FamilyLinkDialog({ open, onOpenChange, student, onLinked }: Prop
                   >
                     <div>
                       <p className="font-medium">{s.first_name} {s.last_name}</p>
-                      <p className="text-xs text-muted-foreground">ADM: {s.adm_no} • {s.grade}</p>
+                      <p className="text-xs text-muted-foreground">ADM: {s.adm_no} • {s.grade?.name || "Unassigned"}</p>
                     </div>
                     <Checkbox checked={isSelected} />
                   </div>

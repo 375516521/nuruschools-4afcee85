@@ -23,7 +23,7 @@ interface Props {
     phone: string;
     amount: number;
     account_reference: string;
-    mpesa_receipt_number?: string;
+    mpesa_receipt?: string | null;
   } | null;
   schoolId: string;
   termId: string;
@@ -38,6 +38,7 @@ export function UnmatchedQueueDialog({ open, onOpenChange, transaction, schoolId
   const [loading, setLoading] = useState(false);
 
   if (!transaction) return null;
+  const activeTransaction = transaction;
 
   function addSplitChild(studentId: string) {
     if (!studentId || splits.some((s) => s.student_id === studentId)) return;
@@ -46,12 +47,14 @@ export function UnmatchedQueueDialog({ open, onOpenChange, transaction, schoolId
 
   function updateSplitAmount(index: number, val: number) {
     const updated = [...splits];
-    updated[index].amount = val;
+    const split = updated[index];
+    if (!split) return;
+    updated[index] = { ...split, amount: val };
     setSplits(updated);
   }
 
   const totalAllocated = splits.reduce((sum, s) => sum + (s.amount || 0), 0);
-  const remaining = (transaction?.amount ?? 0) - totalAllocated;
+  const remaining = activeTransaction.amount - totalAllocated;
 
   async function handleAssign() {
     if (!selectedStudentId) {
@@ -62,7 +65,7 @@ export function UnmatchedQueueDialog({ open, onOpenChange, transaction, schoolId
     try {
       const res = await assignUnmatchedTransaction({
         data: {
-          transaction_id: transaction.id,
+          transaction_id: activeTransaction.id,
           student_id: selectedStudentId,
           school_id: schoolId,
           term_id: termId,
@@ -95,11 +98,10 @@ export function UnmatchedQueueDialog({ open, onOpenChange, transaction, schoolId
         data: {
           school_id: schoolId,
           term_id: termId,
-          transaction_id: transaction.id,
+          transaction_id: activeTransaction.id,
           allocations: splits,
         },
       });
-      if ("error" in res && res.error) throw new Error(res.error);
       toast.success("Payment split and ledger entries recorded!");
       onResolved();
       onOpenChange(false);
@@ -116,7 +118,7 @@ export function UnmatchedQueueDialog({ open, onOpenChange, transaction, schoolId
         <DialogHeader>
           <DialogTitle>Resolve Unmatched M-Pesa Payment</DialogTitle>
           <DialogDescription>
-            Reference: <span className="font-semibold text-foreground">{transaction?.mpesa_receipt_number || transaction?.account_reference}</span> • Phone: {transaction?.phone} • Amount: <span className="font-bold text-emerald-600">KES {(transaction?.amount ?? 0).toLocaleString()}</span>
+            Reference: <span className="font-semibold text-foreground">{activeTransaction.mpesa_receipt || activeTransaction.account_reference}</span> • Phone: {activeTransaction.phone} • Amount: <span className="font-bold text-emerald-600">KES {activeTransaction.amount.toLocaleString()}</span>
           </DialogDescription>
         </DialogHeader>
 

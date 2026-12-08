@@ -23,15 +23,15 @@ export const getCashBook = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { data: payments } = await context.supabase
       .from("fee_payments")
-      .select("amount, paid_at, reference, payment_method, students(first_name, last_name, adm_no)")
+      .select("amount, paid_at, reference, method, students(first_name, last_name, adm_no)")
       .eq("school_id", data.school_id)
       .order("paid_at", { ascending: true });
 
     const { data: expenses } = await context.supabase
       .from("finance_expenses")
-      .select("amount, expense_date, category, description, voucher_no")
+      .select("amount, spent_on, category, description")
       .eq("school_id", data.school_id)
-      .order("expense_date", { ascending: true });
+      .order("spent_on", { ascending: true });
 
     const rows: Array<{ date: string; type: "in" | "out"; source: string; reference: string; amount: number }> = [];
 
@@ -42,17 +42,17 @@ export const getCashBook = createServerFn({ method: "GET" })
         date: p.paid_at,
         type: "in",
         source: `Fee: ${studentName} (${s?.adm_no || "N/A"})`,
-        reference: p.reference || p.payment_method,
+        reference: p.reference || p.method,
         amount: Number(p.amount),
       });
     });
 
     (expenses || []).forEach((e) => {
       rows.push({
-        date: e.expense_date,
+        date: e.spent_on,
         type: "out",
         source: `${e.category}: ${e.description || ""}`,
-        reference: e.voucher_no || "Expense",
+        reference: "Expense",
         amount: Number(e.amount),
       });
     });
@@ -80,7 +80,7 @@ export const getTrialBalance = createServerFn({ method: "GET" })
       .from("students")
       .select("*", { count: "exact", head: true })
       .eq("school_id", data.school_id)
-      .eq("is_active", true);
+      .eq("status", "active");
 
     const basePerStudent = (feeStructures || []).reduce((sum, s) => sum + Number(s.amount), 0);
     const totalBilled = basePerStudent * (studentCount || 0);
@@ -142,9 +142,8 @@ export const assignUnmatchedTransaction = createServerFn({ method: "POST" })
       student_id: data.student_id,
       term_id: data.term_id,
       amount: tx.amount,
-      payment_method: "mpesa",
-      reference: tx.mpesa_receipt_number || tx.checkout_request_id || "MPESA-AUTO",
-      notes: `Matched from unmatched transaction (Phone: ${tx.phone})`,
+      method: "mpesa",
+      reference: tx.mpesa_receipt || tx.checkout_request_id || "MPESA-AUTO",
       recorded_by: context.userId,
     });
 

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import type { Database } from "@/integrations/supabase/types";
 
 // ---------- Helpers ----------
 
@@ -294,7 +295,7 @@ export const updateTeacherDetails = createServerFn({ method: "POST" })
       const { error: authErr } = await supabaseAdmin.auth.admin.updateUserById(data.user_id, { password: data.password });
       if (authErr) throw new Error("Could not update password: " + authErr.message);
     }
-    const profileUpdate: Record<string, any> = {};
+    const profileUpdate: Database["public"]["Tables"]["profiles"]["Update"] = {};
     if (data.full_name) profileUpdate.full_name = data.full_name.trim();
     if (username) profileUpdate.username = username;
     if (data.phone !== undefined) profileUpdate.phone = data.phone || null;
@@ -303,7 +304,7 @@ export const updateTeacherDetails = createServerFn({ method: "POST" })
       const { error: pErr } = await supabaseAdmin.from("profiles").update(profileUpdate).eq("id", data.user_id);
       if (pErr) throw friendlyDbError(pErr.message, "Could not save teacher details.");
     }
-    const teacherUpdate: Record<string, any> = {};
+    const teacherUpdate: Database["public"]["Tables"]["teachers"]["Update"] = {};
     if (data.full_name) teacherUpdate.full_name = data.full_name.trim();
     if (data.phone !== undefined) teacherUpdate.phone = data.phone || null;
     if (data.tsc_number !== undefined) teacherUpdate.tsc_number = data.tsc_number || null;
@@ -341,7 +342,7 @@ export const updateHoiDetails = createServerFn({ method: "POST" })
       const { error: authErr } = await supabaseAdmin.auth.admin.updateUserById(data.user_id, { password: data.password });
       if (authErr) throw new Error("Could not update password: " + authErr.message);
     }
-    const profileUpdate: Record<string, any> = {};
+    const profileUpdate: Database["public"]["Tables"]["profiles"]["Update"] = {};
     if (data.full_name) profileUpdate.full_name = data.full_name.trim();
     if (username) profileUpdate.username = username;
     if (data.phone !== undefined) profileUpdate.phone = data.phone || null;

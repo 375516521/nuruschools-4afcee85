@@ -58,11 +58,22 @@ export function StaffActions({ staff, kind, onDone }: Props) {
           full_name: form.full_name.trim(),
           username: form.username.trim() || null,
           phone: form.phone.trim() || null,
-          tsc_number: form.tsc_number.trim() || null,
         })
         .eq("id", staffId)
         .eq("school_id", staff.school_id);
       if (error) throw error;
+      if (kind === "teacher") {
+        const { error: teacherError } = await supabase
+          .from("teachers")
+          .update({
+            full_name: form.full_name.trim(),
+            phone: form.phone.trim() || null,
+            tsc_number: form.tsc_number.trim() || null,
+          })
+          .eq("user_id", staffId)
+          .eq("school_id", staff.school_id);
+        if (teacherError) throw teacherError;
+      }
       toast.success(`${kind === "hoi" ? "HOI" : "Teacher"} updated`);
       setEditOpen(false);
       onDone?.();

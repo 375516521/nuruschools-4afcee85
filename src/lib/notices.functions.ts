@@ -37,7 +37,7 @@ export const publishNotice = createServerFn({ method: "POST" })
         school_id: data.school_id,
         title: data.title,
         body: data.body,
-        target_grade: data.target_grade || null,
+        notify_whatsapp: data.send_whatsapp,
         created_by: context.userId,
       })
       .select()
@@ -49,18 +49,18 @@ export const publishNotice = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: gw } = await supabaseAdmin
         .from("school_gateway_settings")
-        .select("whatsapp_api_key, whatsapp_sender_id")
+          .select("whatsapp_api_key, whatsapp_sender")
         .eq("school_id", data.school_id)
         .maybeSingle();
 
-      if (gw?.whatsapp_api_key && gw?.whatsapp_sender_id) {
+      if (gw?.whatsapp_api_key && gw?.whatsapp_sender) {
         let q = supabaseAdmin
           .from("students")
           .select("guardian_phone, first_name, last_name")
           .eq("school_id", data.school_id)
-          .eq("is_active", true);
+          .eq("status", "active");
 
-        if (data.target_grade) q = q.eq("grade", data.target_grade);
+        if (data.target_grade) q = q.eq("grade_id", data.target_grade);
         const { data: students } = await q;
 
         const phones = Array.from(
@@ -78,7 +78,7 @@ export const publishNotice = createServerFn({ method: "POST" })
                 "Content-Type": "application/json",
               },
               body: JSON.stringify({
-                from: gw.whatsapp_sender_id,
+                from: gw.whatsapp_sender,
                 to: cleanPhone,
                 type: "text",
                 text: { body: `*${data.title}*\n\n${data.body}\n\n- School Notice` },

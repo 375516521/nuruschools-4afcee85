@@ -268,7 +268,7 @@ function FeesPage() {
           term_id: term.id,
           student_id: studentId,
           amount,
-          payment_method: method as "mpesa",
+          method: method as "cash" | "bank" | "cheque" | "mpesa" | "waiver",
           reference: String(form.get("reference") ?? "").trim() || null,
         })
         .select("*")
@@ -286,7 +286,7 @@ function FeesPage() {
           admNo: s.adm_no,
           grade: gradeLabel(s),
           amount: Number(p.amount),
-          method: p.payment_method,
+          method: p.method,
           reference: p.reference,
           paidAt: p.paid_at,
           balance,
@@ -323,7 +323,7 @@ function FeesPage() {
       });
       if (res.error) toast.error(res.error);
       else {
-        toast.success(res.message || "STK Push prompt sent to parent's phone!");
+        toast.success("STK Push prompt sent to parent's phone!");
         setStkStudent(null);
       }
     } catch {
@@ -635,7 +635,7 @@ function FeesPage() {
                     <TableRow key={p.id}>
                       <TableCell className="text-xs">{new Date(p.paid_at).toLocaleDateString()}</TableCell>
                       <TableCell className="font-medium text-xs">Fee Collection ({p.reference || "Direct"})</TableCell>
-                      <TableCell className="text-xs uppercase">{p.payment_method}</TableCell>
+                      <TableCell className="text-xs uppercase">{p.method}</TableCell>
                       <TableCell className="text-right text-emerald-600 font-semibold">+{ksh(Number(p.amount))}</TableCell>
                     </TableRow>
                   ))}
@@ -920,7 +920,7 @@ function FeesPage() {
         <Dialog open={!!receipt} onOpenChange={() => setReceipt(null)}>
           <DialogContent className="max-w-md print:p-0">
             <div className="p-4 space-y-4">
-              <SchoolLetterhead school={school} docType="OFFICIAL FEE RECEIPT" />
+              <SchoolLetterhead school={school} documentTitle="OFFICIAL FEE RECEIPT" />
               <div className="border-y py-3 text-sm space-y-1">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Receipt No:</span>
