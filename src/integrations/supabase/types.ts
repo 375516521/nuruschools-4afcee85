@@ -1972,6 +1972,34 @@ export type Database = {
           },
         ]
       }
+      teacher_access: {
+        Row: {
+          can_access: boolean | null
+          created_at: string | null
+          id: string
+          module: string
+          school_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          can_access?: boolean | null
+          created_at?: string | null
+          id?: string
+          module: string
+          school_id: string
+          user_id: string
+        }
+        Update: {
+          can_access?: boolean | null
+          created_at?: string | null
+          id?: string
+          module?: string
+          school_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       teacher_subjects: {
         Row: {
           grade_id: string
