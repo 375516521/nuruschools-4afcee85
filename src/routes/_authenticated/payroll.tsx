@@ -1,36 +1,32 @@
-import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  getMonthlyPayroll,
-  getMyPayslip,
-  saveStaffSalary,
-  togglePayrollPaid,
-  getSchoolExpensesList,
-  addGeneralExpense,
-  type PayrollItem,
-} from "@/lib/payroll.functions";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { 
+  DollarSign, 
+  Plus, 
+  Receipt, 
+  CheckCircle, 
+  Clock, 
+  Printer, 
+  FileSpreadsheet, 
+  Loader2 
+} from "lucide-react";
+
+import { AppShell, useSession } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
+  DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   Select,
   SelectContent,
@@ -38,215 +34,164 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SchoolLetterhead } from "@/components/SchoolLetterhead";
-import { AppShell, useSession } from "@/components/AppShell";
-import { toast } from "sonner";
 import {
-  DollarSign,
-  Printer,
-  Edit2,
-  CheckCircle2,
-  Clock,
-  Plus,
-  Receipt,
-  FileSpreadsheet,
-} from "lucide-react";
+  getMonthlyPayroll,
+  saveStaffSalary,
+  togglePayrollPaid,
+  getSchoolExpensesList,
+  addGeneralExpense,
+} from "@/lib/payroll.functions";
+import { ksh } from "@/lib/karli";
 
 export const Route = createFileRoute("/_authenticated/payroll")({
   component: PayrollPage,
 });
 
-export default function PayrollPage() {
-  const queryClient = useQueryClient();
-  const currentDate = new Date();
-  const defaultMonth = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, "0")}`;
-
-  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth);
-  const [editingItem, setEditingItem] = useState<PayrollItem | null>(null);
-  const [payslipItem, setPayslipItem] = useState<PayrollItem | null>(null);
-  const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
-
-  const [expenseForm, setExpenseForm] = useState({
-    category: "Utilities & Electricity",
-    amount: "",
-    spent_on: new Date().toISOString().slice(0, 10),
-    payment_method: "bank" as const,
-    description: "",
-  });
-
+export function PayrollPage() {
   const { data: session } = useSession();
-  const profile = (session as any)?.profile;
-  const school = (session as any)?.school;
-  const schoolId = profile?.school_id as string | undefined;
-  const roles = ((session as any)?.roles ?? []) as string[];
-  const isSuperOrHoi = roles.includes("superadmin") || roles.includes("hoi");
-  const isTeacherOnly = roles.includes("teacher") && !isSuperOrHoi;
+  const schoolId = (session?.profile as { school_id?: string } | null)?.school_id ?? null;
+  const school = session?.school as { name?: string } | null;
+  const roles = session?.roles ?? [];
+  const isAdmin = roles.includes("superadmin") || roles.includes("hoi") || roles.includes("admin");
 
-  const { data: myPayslip, isLoading: isLoadingMyPayslip } = useQuery({
-    queryKey: ["my-payslip", schoolId, selectedMonth],
-    queryFn: () => getMyPayslip({ data: { school_id: schoolId as string, month: selectedMonth } }),
-    enabled: !!schoolId && isTeacherOnly,
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [expenseDialogOpen, setExpenseDialogOpen] = useState(false);
+  const [salaryDialogOpen, setSalaryDialogOpen] = useState(false);
+  const [selectedStaff, setSelectedStaff] = useState<any>(null);
+
+  const qc = useQueryClient();
+  const callGetPayroll = useServerFn(getMonthlyPayroll);
+  const callSaveSalary = useServerFn(saveStaffSalary);
+  const callTogglePaid = useServerFn(togglePayrollPaid);
+  const callGetExpenses = useServerFn(getSchoolExpensesList);
+  const callAddExpense = useServerFn(addGeneralExpense);
+
+  const { data: payroll = [], isLoading: loadingPayroll } = useQuery({
+    queryKey: ["monthly-payroll", schoolId, selectedMonth],
+    enabled: !!schoolId && isAdmin,
+    queryFn: async () => callGetPayroll({ data: { schoolId: schoolId!, month: selectedMonth } }),
   });
 
-  const { data: payroll = [], isLoading: isLoadingPayroll } = useQuery({
-    queryKey: ["payroll", schoolId, selectedMonth],
-    queryFn: () => getMonthlyPayroll({ data: { school_id: schoolId as string, month: selectedMonth } }),
-    enabled: !!schoolId && !isTeacherOnly,
+  const { data: expenses = [], isLoading: loadingExpenses } = useQuery({
+    queryKey: ["school-expenses", schoolId, selectedMonth],
+    enabled: !!schoolId && isAdmin,
+    queryFn: async () => callGetExpenses({ data: { schoolId: schoolId!, month: selectedMonth } }),
   });
-
-  const { data: expenses = [], isLoading: isLoadingExpenses } = useQuery({
-    queryKey: ["general-expenses", schoolId],
-    queryFn: () => getSchoolExpensesList({ data: { school_id: schoolId as string } }),
-    enabled: !!schoolId && !isTeacherOnly,
-  });
-
-  if (isTeacherOnly) {
-    const gross = Number(myPayslip?.basic_salary || 0) + Number(myPayslip?.allowances || 0);
-    const totalDeductions =
-      Number(myPayslip?.deduction_nssf || 0) +
-      Number((myPayslip as any)?.deduction_sha || 0) +
-      Number(myPayslip?.deduction_paye || 0) +
-      Number(myPayslip?.other_deductions || 0);
-    return (
-      <AppShell title="My Payslip">
-        <div className="space-y-6 max-w-2xl mx-auto">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <p className="text-sm text-muted-foreground">Your payslip for the selected month. Only you can see this.</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Label htmlFor="month-select" className="text-xs font-semibold uppercase">Month:</Label>
-              <Input id="month-select" type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="w-44" />
-            </div>
-          </div>
-
-          {isLoadingMyPayslip ? (
-            <Card><CardContent className="py-10 text-center text-muted-foreground">Loading your payslip...</CardContent></Card>
-          ) : !myPayslip ? (
-            <Card><CardContent className="py-10 text-center text-muted-foreground">No payslip found for {selectedMonth}. Please contact the school office.</CardContent></Card>
-          ) : (
-            <Card>
-              <CardHeader>
-                <CardTitle>{myPayslip.staff_name}</CardTitle>
-                <CardDescription>{myPayslip.staff_title} · {myPayslip.phone || "No phone"} · Month: {selectedMonth}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">Status</span>
-                  <Badge variant={myPayslip.status === "paid" ? "default" : "outline"} className={myPayslip.status === "paid" ? "bg-emerald-600" : "border-amber-500 text-amber-600"}>
-                    {myPayslip.status === "paid" ? "Paid" : "Unpaid"}
-                  </Badge>
-                </div>
-                <div className="border-t pt-3 space-y-2 text-sm">
-                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Earnings</p>
-                  <div className="flex justify-between"><span>Basic Salary</span><span>KES {Number(myPayslip.basic_salary).toLocaleString()}</span></div>
-                  <div className="flex justify-between"><span>Allowances</span><span className="text-emerald-600">+ KES {Number(myPayslip.allowances).toLocaleString()}</span></div>
-                  <div className="flex justify-between font-semibold border-t pt-2"><span>Gross Pay</span><span>KES {gross.toLocaleString()}</span></div>
-                </div>
-                <div className="border-t pt-3 space-y-2 text-sm">
-                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Deductions</p>
-                  <div className="flex justify-between text-rose-600"><span>NSSF</span><span>- KES {Number(myPayslip.deduction_nssf).toLocaleString()}</span></div>
-                  <div className="flex justify-between text-rose-600"><span>SHA</span><span>- KES {Number((myPayslip as any).deduction_sha || 0).toLocaleString()}</span></div>
-                  <div className="flex justify-between text-rose-600"><span>PAYE</span><span>- KES {Number(myPayslip.deduction_paye).toLocaleString()}</span></div>
-                  <div className="flex justify-between text-rose-600"><span>Other Deductions</span><span>- KES {Number(myPayslip.other_deductions).toLocaleString()}</span></div>
-                  <div className="flex justify-between font-semibold border-t pt-2"><span>Total Deductions</span><span>- KES {totalDeductions.toLocaleString()}</span></div>
-                </div>
-                <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-4 flex justify-between items-center">
-                  <span className="font-bold">NET PAY</span>
-                  <span className="text-2xl font-bold text-emerald-600">KES {Number(myPayslip.net_pay).toLocaleString()}</span>
-                </div>
-                <p className="text-xs text-muted-foreground">Payment method: {myPayslip.payment_method || "-"} {myPayslip.paid_at ? `· Paid on ${new Date(myPayslip.paid_at).toLocaleDateString()}` : ""}</p>
-                <Button className="w-full" onClick={() => window.print()}><Printer className="w-4 h-4 mr-2" /> Print Payslip</Button>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-      </AppShell>
-    );
-  }
 
   const saveSalaryMutation = useMutation({
-    mutationFn: (values: any) =>
-      saveStaffSalary({
-        data: {
-          school_id: schoolId as string,
-          month: selectedMonth,
-          staff_id: values.staff_id,
-          basic_salary: Number(values.basic_salary),
-          allowances: Number(values.allowances || 0),
-          deduction_nssf: Number(values.deduction_nssf || 0),
-          deduction_sha: Number(values.deduction_sha || values.deduction_nhif || 0),
-          deduction_paye: Number(values.deduction_paye || 0),
-          other_deductions: Number(values.other_deductions || 0),
-          payment_method: values.payment_method,
-        },
-      }),
+    mutationFn: async (data: any) => callSaveSalary({ data: { ...data, schoolId: schoolId!, month: selectedMonth } }),
     onSuccess: () => {
-      toast.success("Staff salary and deductions updated");
-      queryClient.invalidateQueries({ queryKey: ["payroll", schoolId, selectedMonth] });
-      setEditingItem(null);
+      toast.success("Salary details saved.");
+      setSalaryDialogOpen(false);
+      void qc.invalidateQueries({ queryKey: ["monthly-payroll"] });
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const togglePaidMutation = useMutation({
-    mutationFn: (item: PayrollItem) =>
-      togglePayrollPaid({
-        data: {
-          school_id: schoolId as string,
-          staff_id: item.staff_id,
-          staff_name: item.staff_name,
-          month: selectedMonth,
-          target_status: item.status === "paid" ? "unpaid" : "paid",
-          net_pay: item.net_pay,
-          payment_method: item.payment_method,
-        },
-      }),
-    onSuccess: (res) => {
-      toast.success(res.status === "paid" ? "Marked as Paid & logged to Expenses" : "Marked as Unpaid & removed from Expenses");
-      queryClient.invalidateQueries({ queryKey: ["payroll", schoolId, selectedMonth] });
-      queryClient.invalidateQueries({ queryKey: ["general-expenses", schoolId] });
+    mutationFn: async ({ recordId, isPaid }: { recordId?: string; isPaid: boolean }) =>
+      callTogglePaid({ data: { recordId, isPaid } }),
+    onSuccess: () => {
+      toast.success("Payment status updated.");
+      void qc.invalidateQueries({ queryKey: ["monthly-payroll"] });
+      void qc.invalidateQueries({ queryKey: ["school-expenses"] });
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const addExpenseMutation = useMutation({
-    mutationFn: () =>
-      addGeneralExpense({
-        data: {
-          school_id: schoolId as string,
-          category: expenseForm.category,
-          amount: Number(expenseForm.amount),
-          spent_on: expenseForm.spent_on,
-          payment_method: expenseForm.payment_method,
-          description: expenseForm.description,
-        },
-      }),
+    mutationFn: async (data: any) => callAddExpense({ data: { ...data, schoolId: schoolId! } }),
     onSuccess: () => {
-      toast.success("School expense recorded");
-      queryClient.invalidateQueries({ queryKey: ["general-expenses", schoolId] });
-      setIsAddExpenseOpen(false);
-      setExpenseForm({
-        category: "Utilities & Electricity",
-        amount: "",
-        spent_on: new Date().toISOString().slice(0, 10),
-        payment_method: "bank",
-        description: "",
-      });
+      toast.success("Expense recorded.");
+      setExpenseDialogOpen(false);
+      void qc.invalidateQueries({ queryKey: ["school-expenses"] });
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const totalPayroll = payroll.reduce((acc, curr) => acc + curr.net_pay, 0);
   const totalPaid = payroll.filter((p) => p.status === "paid").reduce((acc, curr) => acc + curr.net_pay, 0);
-  const totalUnpaid = totalPayroll - totalPaid;
   const totalOtherExpenses = expenses.reduce((acc: number, curr: any) => acc + Number(curr.amount || 0), 0);
 
   function printPayrollRegister() {
     const w = window.open("", "_blank");
     if (!w) return;
-    const rows = payroll.map((p) => `<tr><td>${p.staff_name}</td><td>${p.staff_title || ""}</td><td style="text-align:right">${p.basic_salary.toLocaleString()}</td><td style="text-align:right">${p.allowances.toLocaleString()}</td><td style="text-align:right">${(p.deduction_nssf + p.deduction_sha + p.deduction_paye + p.other_deductions).toLocaleString()}</td><td style="text-align:right"><b>${p.net_pay.toLocaleString()}</b></td><td>${p.status}</td></tr>`).join("");
-    w.document.write(`<html><head><title>Payroll Register ${selectedMonth}</title><style>body{font-family:Arial;padding:20px} table{width:100%;border-collapse:collapse} th,td{border:1px solid #000;padding:6px;font-size:12px} h2{text-align:center}</style></head><body><h2>${(school as any)?.name || "School"} - Monthly Payroll Register</h2><p style="text-align:center">Month: ${selectedMonth} | Total: KES ${totalPayroll.toLocaleString()}</p><table><thead><tr><th>Staff</th><th>Title</th><th>Basic</th><th>Allowances</th><th>Total Deductions</th><th>Net Pay</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);
+    const rows = payroll
+      .map(
+        (p) =>
+          `<tr><td>${p.staff_name}</td><td>${p.staff_title || "Teacher"}</td><td style="text-align:right">${p.basic_salary.toLocaleString()}</td><td style="text-align:right">${p.allowances.toLocaleString()}</td><td style="text-align:right">${(p.deduction_nssf + p.deduction_sha + p.deduction_paye + p.other_deductions).toLocaleString()}</td><td style="text-align:right"><b>${p.net_pay.toLocaleString()}</b></td><td>${p.status}</td></tr>`
+      )
+      .join("");
+    w.document.write(`
+      <html>
+        <head>
+          <title>Payroll Register ${selectedMonth}</title>
+          <style>body{font-family:sans-serif;padding:24px} table{width:100%;border-collapse:collapse;margin-top:16px} th,td{border:1px solid #ddd;padding:8px;font-size:12px} th{background:#f4f4f4} h2{text-align:center;margin:0}</style>
+        </head>
+        <body>
+          <h2>${school?.name || "School"}</h2>
+          <p style="text-align:center;color:#666">Monthly Staff Payroll Register — ${selectedMonth}</p>
+          <table>
+            <thead><tr><th>Staff Name</th><th>Role</th><th>Basic (KES)</th><th>Allowances</th><th>Total Deductions (SHA/NSSF/PAYE)</th><th>Net Pay (KES)</th><th>Status</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </body>
+      </html>
+    `);
+    w.document.close();
+    w.print();
+  }
+
+  function printSinglePayslip(p: any) {
+    const w = window.open("", "_blank");
+    if (!w) return;
+    const totalDeductions = p.deduction_nssf + p.deduction_sha + p.deduction_paye + p.other_deductions;
+    w.document.write(`
+      <html>
+        <head>
+          <title>Payslip - ${p.staff_name} - ${selectedMonth}</title>
+          <style>
+            body { font-family: sans-serif; padding: 32px; max-width: 650px; margin: auto; }
+            .border { border: 2px solid #000; padding: 24px; border-radius: 4px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+            td { padding: 6px; font-size: 13px; }
+            .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 12px; }
+            .total { font-size: 16px; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; padding: 8px 0; }
+          </style>
+        </head>
+        <body>
+          <div class="border">
+            <div class="header">
+              <h2>${school?.name || "School"}</h2>
+              <h3>STAFF SALARY PAYSLIP</h3>
+              <p>Period: ${selectedMonth}</p>
+            </div>
+            <table>
+              <tr><td><b>Employee:</b> ${p.staff_name}</td><td><b>TSC/ID:</b> ${p.tsc_number || "—"}</td></tr>
+              <tr><td><b>Designation:</b> ${p.staff_title || "Teacher"}</td><td><b>Status:</b> ${p.status.toUpperCase()}</td></tr>
+            </table>
+            <h4 style="margin-top:16px;margin-bottom:4px">Earnings</h4>
+            <table>
+              <tr><td>Basic Salary</td><td style="text-align:right">KES ${p.basic_salary.toLocaleString()}</td></tr>
+              <tr><td>Allowances</td><td style="text-align:right">KES ${p.allowances.toLocaleString()}</td></tr>
+              <tr style="border-top:1px solid #ddd"><td><b>Gross Pay</b></td><td style="text-align:right"><b>KES ${(p.basic_salary + p.allowances).toLocaleString()}</b></td></tr>
+            </table>
+            <h4 style="margin-top:16px;margin-bottom:4px">Statutory &amp; Other Deductions</h4>
+            <table>
+              <tr><td>NSSF</td><td style="text-align:right">KES ${p.deduction_nssf.toLocaleString()}</td></tr>
+              <tr><td>Social Health Authority (SHA)</td><td style="text-align:right">KES ${p.deduction_sha.toLocaleString()}</td></tr>
+              <tr><td>PAYE Tax</td><td style="text-align:right">KES ${p.deduction_paye.toLocaleString()}</td></tr>
+              <tr><td>Other Deductions</td><td style="text-align:right">KES ${p.other_deductions.toLocaleString()}</td></tr>
+              <tr style="border-top:1px solid #ddd"><td><b>Total Deductions</b></td><td style="text-align:right"><b>KES ${totalDeductions.toLocaleString()}</b></td></tr>
+            </table>
+            <div class="total" style="display:flex;justify-content:between;margin-top:20px">
+              <span>NET PAYABLE</span>
+              <span>KES ${p.net_pay.toLocaleString()}</span>
+            </div>
+          </div>
+        </body>
+      </html>
+    `);
     w.document.close();
     w.print();
   }
@@ -256,168 +201,304 @@ export default function PayrollPage() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p className="text-sm text-muted-foreground">Manage teacher and staff salaries, statutory deductions, net payouts, and operational expenses.</p>
+            <p className="text-sm text-muted-foreground">
+              Teacher salaries, SHA / NSSF / PAYE deductions, and operational expenses.
+            </p>
           </div>
           <div className="flex items-center gap-2">
-            <Label htmlFor="month-select" className="text-xs font-semibold uppercase">Month:</Label>
-            <Input id="month-select" type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="w-44" />
-            <Button variant="outline" onClick={printPayrollRegister} className="gap-2"><FileSpreadsheet className="w-4 h-4" /> Export Payroll Register PDF</Button>
+            <Label htmlFor="month" className="text-xs font-semibold">Month:</Label>
+            <Input
+              id="month"
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="w-40"
+            />
+            <Button variant="outline" size="sm" onClick={printPayrollRegister} className="gap-1.5">
+              <FileSpreadsheet className="size-4" /> Export Register
+            </Button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card><CardHeader className="pb-2"><CardDescription className="text-xs font-semibold">Total Month Payroll</CardDescription><CardTitle className="text-2xl font-bold">KES {totalPayroll.toLocaleString()}</CardTitle></CardHeader></Card>
-          <Card className="border-emerald-500/20 bg-emerald-500/5"><CardHeader className="pb-2"><CardDescription className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Total Disbursed (Paid)</CardDescription><CardTitle className="text-2xl font-bold text-emerald-600">KES {totalPaid.toLocaleString()}</CardTitle></CardHeader></Card>
-          <Card className="border-amber-500/20 bg-amber-500/5"><CardHeader className="pb-2"><CardDescription className="text-xs font-semibold text-amber-700 dark:text-amber-300">Pending Payouts</CardDescription><CardTitle className="text-2xl font-bold text-amber-600">KES {totalUnpaid.toLocaleString()}</CardTitle></CardHeader></Card>
-          <Card><CardHeader className="pb-2"><CardDescription className="text-xs font-semibold">Total School Expenses</CardDescription><CardTitle className="text-2xl font-bold">KES {totalOtherExpenses.toLocaleString()}</CardTitle></CardHeader></Card>
+        {/* Metric Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription className="text-xs font-semibold">Total Monthly Payroll</CardDescription>
+              <CardTitle className="text-2xl font-bold">{ksh(totalPayroll)}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card className="border-emerald-500/20 bg-emerald-500/5">
+            <CardHeader className="pb-2">
+              <CardDescription className="text-xs font-semibold text-emerald-700">Total Disbursed</CardDescription>
+              <CardTitle className="text-2xl font-bold text-emerald-600">{ksh(totalPaid)}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription className="text-xs font-semibold">General Operational Expenses</CardDescription>
+              <CardTitle className="text-2xl font-bold">{ksh(totalOtherExpenses)}</CardTitle>
+            </CardHeader>
+          </Card>
         </div>
 
-        <Tabs defaultValue="payroll" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 max-w-md mb-4">
-            <TabsTrigger value="payroll"><DollarSign className="w-4 h-4 mr-2" /> Staff Payroll</TabsTrigger>
-            <TabsTrigger value="expenses"><Receipt className="w-4 h-4 mr-2" /> Operational Expenses</TabsTrigger>
+        <Tabs defaultValue="payroll">
+          <TabsList>
+            <TabsTrigger value="payroll">Staff Salaries ({payroll.length})</TabsTrigger>
+            <TabsTrigger value="expenses">Other Operational Expenses ({expenses.length})</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="payroll" className="space-y-4">
+          <TabsContent value="payroll" className="mt-4">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between"><div><CardTitle>Staff Salary Roll ({selectedMonth})</CardTitle><CardDescription>Basic salaries, SHA, NSSF, PAYE, and Net Pay calculation.</CardDescription></div></CardHeader>
-              <CardContent className="overflow-x-auto">
-                <Table>
-                  <TableHeader><TableRow><TableHead>Staff Member</TableHead><TableHead className="text-right">Basic</TableHead><TableHead className="text-right">Allowances</TableHead><TableHead className="text-right">NSSF / SHA / PAYE</TableHead><TableHead className="text-right font-bold">Net Pay</TableHead><TableHead className="text-center">Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {isLoadingPayroll ? (
-                      <TableRow><TableCell colSpan={7} className="text-center py-6 text-muted-foreground">Loading payroll records...</TableCell></TableRow>
-                    ) : payroll.length === 0 ? (
-                      <TableRow><TableCell colSpan={7} className="text-center py-6 text-muted-foreground">No staff members found for this school.</TableCell></TableRow>
-                    ) : (
-                      payroll.map((item) => (
-                        <TableRow key={item.staff_id}>
-                          <TableCell><p className="font-semibold">{item.staff_name}</p><p className="text-xs text-muted-foreground">{item.staff_title} · {item.phone || "No phone"}</p></TableCell>
-                          <TableCell className="text-right font-mono">KES {item.basic_salary.toLocaleString()}</TableCell>
-                          <TableCell className="text-right font-mono text-emerald-600">+KES {item.allowances.toLocaleString()}</TableCell>
-                          <TableCell className="text-right font-mono text-rose-600">-KES {(item.deduction_nssf + item.deduction_sha + item.deduction_paye + item.other_deductions).toLocaleString()}</TableCell>
-                          <TableCell className="text-right font-mono font-bold text-base">KES {item.net_pay.toLocaleString()}</TableCell>
-                          <TableCell className="text-center">
-                            <Button size="sm" variant={item.status === "paid" ? "default" : "outline"} className={item.status === "paid" ? "bg-emerald-600 hover:bg-emerald-700" : "border-amber-500 text-amber-600"} onClick={() => togglePaidMutation.mutate(item)} disabled={togglePaidMutation.isPending}>
-                              {item.status === "paid" ? (<><CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Paid</>) : (<><Clock className="w-3.5 h-3.5 mr-1" /> Unpaid</>)}
-                            </Button>
-                          </TableCell>
-                          <TableCell className="text-right space-x-1">
-                            <Button size="icon" variant="ghost" onClick={() => setEditingItem(item)}><Edit2 className="w-4 h-4" /></Button>
-                            <Button size="icon" variant="ghost" onClick={() => setPayslipItem(item)}><Printer className="w-4 h-4" /></Button>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs font-semibold text-muted-foreground uppercase">
+                        <th className="p-3">Staff Name</th>
+                        <th className="p-3">Basic (KES)</th>
+                        <th className="p-3">Allowances</th>
+                        <th className="p-3">SHA</th>
+                        <th className="p-3">NSSF</th>
+                        <th className="p-3">PAYE</th>
+                        <th className="p-3">Net Pay</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {loadingPayroll ? (
+                        <tr><td colSpan={9} className="p-8 text-center text-muted-foreground">Loading payroll...</td></tr>
+                      ) : payroll.length === 0 ? (
+                        <tr><td colSpan={9} className="p-8 text-center text-muted-foreground">No staff members configured.</td></tr>
+                      ) : (
+                        payroll.map((p) => (
+                          <tr key={p.staff_id} className="hover:bg-muted/20">
+                            <td className="p-3">
+                              <p className="font-medium">{p.staff_name}</p>
+                              <p className="text-xs text-muted-foreground">{p.staff_title || "Teacher"}</p>
+                            </td>
+                            <td className="p-3">{ksh(p.basic_salary)}</td>
+                            <td className="p-3">{ksh(p.allowances)}</td>
+                            <td className="p-3 text-muted-foreground">{ksh(p.deduction_sha)}</td>
+                            <td className="p-3 text-muted-foreground">{ksh(p.deduction_nssf)}</td>
+                            <td className="p-3 text-muted-foreground">{ksh(p.deduction_paye)}</td>
+                            <td className="p-3 font-semibold text-foreground">{ksh(p.net_pay)}</td>
+                            <td className="p-3">
+                              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                                p.status === "paid" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
+                              }`}>
+                                {p.status === "paid" ? <CheckCircle className="size-3" /> : <Clock className="size-3" />}
+                                {p.status.toUpperCase()}
+                              </span>
+                            </td>
+                            <td className="p-3 text-right space-x-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setSelectedStaff(p);
+                                  setSalaryDialogOpen(true);
+                                }}
+                              >
+                                Edit Salary
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant={p.status === "paid" ? "secondary" : "default"}
+                                onClick={() =>
+                                  togglePaidMutation.mutate({
+                                    recordId: p.id,
+                                    isPaid: p.status !== "paid",
+                                  })
+                                }
+                              >
+                                {p.status === "paid" ? "Mark Unpaid" : "Mark Paid"}
+                              </Button>
+                              <Button size="icon" variant="ghost" onClick={() => printSinglePayslip(p)}>
+                                <Printer className="size-4" />
+                              </Button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </CardContent>
             </Card>
           </TabsContent>
 
-          <TabsContent value="expenses" className="space-y-4">
+          <TabsContent value="expenses" className="mt-4">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-semibold text-sm">General School Expenses</h3>
+              <Button size="sm" onClick={() => setExpenseDialogOpen(true)} className="gap-1.5">
+                <Plus className="size-4" /> Record Expense
+              </Button>
+            </div>
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div><CardTitle>School Expense Ledger</CardTitle><CardDescription>Tracks utilities, laboratory, meals, repairs, and auto-logged staff salaries.</CardDescription></div>
-                <Button onClick={() => setIsAddExpenseOpen(true)} className="gap-2"><Plus className="w-4 h-4" /> Record New Expense</Button>
-              </CardHeader>
-              <CardContent className="overflow-x-auto">
-                <Table>
-                  <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Category</TableHead><TableHead>Description</TableHead><TableHead>Method</TableHead><TableHead className="text-right">Amount (KES)</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {isLoadingExpenses ? (
-                      <TableRow><TableCell colSpan={5} className="text-center py-6 text-muted-foreground">Loading expenses...</TableCell></TableRow>
-                    ) : expenses.length === 0 ? (
-                      <TableRow><TableCell colSpan={5} className="text-center py-6 text-muted-foreground">No school expenses recorded yet.</TableCell></TableRow>
-                    ) : (
-                      expenses.map((exp: any) => (
-                        <TableRow key={exp.id}>
-                          <TableCell className="text-xs font-mono">{exp.spent_on || exp.expense_date || exp.date || exp.created_at?.slice(0, 10)}</TableCell>
-                          <TableCell><Badge variant="outline">{exp.category}</Badge></TableCell>
-                          <TableCell className="text-sm">{exp.description || "—"}</TableCell>
-                          <TableCell className="text-xs capitalize">{exp.payment_method}</TableCell>
-                          <TableCell className="text-right font-mono font-semibold">KES {Number(exp.amount).toLocaleString()}</TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs font-semibold text-muted-foreground uppercase">
+                        <th className="p-3">Date</th>
+                        <th className="p-3">Category</th>
+                        <th className="p-3">Description</th>
+                        <th className="p-3">Amount (KES)</th>
+                        <th className="p-3">Payment Method</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {loadingExpenses ? (
+                        <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">Loading expenses...</td></tr>
+                      ) : expenses.length === 0 ? (
+                        <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">No expenses recorded for this month.</td></tr>
+                      ) : (
+                        expenses.map((e: any) => (
+                          <tr key={e.id}>
+                            <td className="p-3">{e.spent_on || e.created_at?.slice(0, 10)}</td>
+                            <td className="p-3 capitalize">{e.category || "General"}</td>
+                            <td className="p-3">{e.description}</td>
+                            <td className="p-3 font-semibold">{ksh(Number(e.amount))}</td>
+                            <td className="p-3 capitalize">{e.method || "Cash"}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </CardContent>
             </Card>
           </TabsContent>
         </Tabs>
 
-        {editingItem && (
-          <Dialog open={!!editingItem} onOpenChange={() => setEditingItem(null)}>
-            <DialogContent className="max-w-lg">
-              <DialogHeader><DialogTitle>Edit Salary: {editingItem.staff_name}</DialogTitle></DialogHeader>
-              <form onSubmit={(e) => { e.preventDefault(); saveSalaryMutation.mutate(editingItem); }} className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div><Label>Basic Salary (KES)</Label><Input type="number" value={editingItem.basic_salary} onChange={(e) => setEditingItem({ ...editingItem, basic_salary: Number(e.target.value) })} required /></div>
-                  <div><Label>Allowances (KES)</Label><Input type="number" value={editingItem.allowances} onChange={(e) => setEditingItem({ ...editingItem, allowances: Number(e.target.value) })} /></div>
+        {/* Edit Staff Salary Dialog */}
+        <Dialog open={salaryDialogOpen} onOpenChange={setSalaryDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Configure Salary — {selectedStaff?.staff_name}</DialogTitle>
+            </DialogHeader>
+            {selectedStaff ? (
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const fd = new FormData(e.currentTarget);
+                  saveSalaryMutation.mutate({
+                    staffId: selectedStaff.staff_id,
+                    basicSalary: Number(fd.get("basic")),
+                    allowances: Number(fd.get("allowances") || 0),
+                    deductionNssf: Number(fd.get("nssf") || 0),
+                    deductionSha: Number(fd.get("sha") || 0),
+                    deductionPaye: Number(fd.get("paye") || 0),
+                    otherDeductions: Number(fd.get("other") || 0),
+                  });
+                }}
+              >
+                <div>
+                  <Label htmlFor="basic">Basic Monthly Salary (KES)</Label>
+                  <Input id="basic" name="basic" type="number" defaultValue={selectedStaff.basic_salary} required />
                 </div>
-                <div className="border-t pt-3">
-                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">Kenyan Statutory Deductions</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div><Label className="text-xs">NSSF</Label><Input type="number" value={editingItem.deduction_nssf} onChange={(e) => setEditingItem({ ...editingItem, deduction_nssf: Number(e.target.value) })} /></div>
-                    <div><Label className="text-xs">SHA</Label><Input type="number" value={editingItem.deduction_sha} onChange={(e) => setEditingItem({ ...editingItem, deduction_sha: Number(e.target.value) })} /></div>
-                    <div><Label className="text-xs">PAYE</Label><Input type="number" value={editingItem.deduction_paye} onChange={(e) => setEditingItem({ ...editingItem, deduction_paye: Number(e.target.value) })} /></div>
+                <div>
+                  <Label htmlFor="allowances">Allowances (House, Commuter, etc.)</Label>
+                  <Input id="allowances" name="allowances" type="number" defaultValue={selectedStaff.allowances} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label htmlFor="sha">SHA (Healthcare)</Label>
+                    <Input id="sha" name="sha" type="number" defaultValue={selectedStaff.deduction_sha} />
+                  </div>
+                  <div>
+                    <Label htmlFor="nssf">NSSF (Pension)</Label>
+                    <Input id="nssf" name="nssf" type="number" defaultValue={selectedStaff.deduction_nssf} />
                   </div>
                 </div>
-                <div><Label>Other Deductions (Advance/Welfare)</Label><Input type="number" value={editingItem.other_deductions} onChange={(e) => setEditingItem({ ...editingItem, other_deductions: Number(e.target.value) })} /></div>
-                <div><Label>Payment Method</Label>
-                  <Select value={editingItem.payment_method || "bank"} onValueChange={(v) => setEditingItem({ ...editingItem, payment_method: v as any })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="bank">Bank</SelectItem><SelectItem value="mpesa">M-Pesa</SelectItem><SelectItem value="cash">Cash</SelectItem></SelectContent>
-                  </Select>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label htmlFor="paye">PAYE (Income Tax)</Label>
+                    <Input id="paye" name="paye" type="number" defaultValue={selectedStaff.deduction_paye} />
+                  </div>
+                  <div>
+                    <Label htmlFor="other">Other Deductions</Label>
+                    <Input id="other" name="other" type="number" defaultValue={selectedStaff.other_deductions} />
+                  </div>
                 </div>
-                <DialogFooter><Button type="button" variant="outline" onClick={() => setEditingItem(null)}>Cancel</Button><Button type="submit" disabled={saveSalaryMutation.isPending}>{saveSalaryMutation.isPending ? "Saving..." : "Save Salary"}</Button></DialogFooter>
+                <Button type="submit" className="w-full" disabled={saveSalaryMutation.isPending}>
+                  {saveSalaryMutation.isPending ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
+                  Save Salary
+                </Button>
               </form>
-            </DialogContent>
-          </Dialog>
-        )}
+            ) : null}
+          </DialogContent>
+        </Dialog>
 
-        {payslipItem && (
-          <Dialog open={!!payslipItem} onOpenChange={() => setPayslipItem(null)}>
-            <DialogContent className="max-w-md">
-              <DialogHeader><DialogTitle>Payslip - {payslipItem.staff_name}</DialogTitle></DialogHeader>
-              <div className="space-y-2 text-sm">
-                <SchoolLetterhead school={school} documentTitle="STAFF PAYSLIP" />
-                <p className="text-center font-bold">Month: {selectedMonth}</p>
-                <div className="flex justify-between"><span>Basic Salary</span><span>KES {payslipItem.basic_salary.toLocaleString()}</span></div>
-                <div className="flex justify-between"><span>Allowances</span><span>+ KES {payslipItem.allowances.toLocaleString()}</span></div>
-                <div className="flex justify-between text-rose-600"><span>NSSF</span><span>- KES {payslipItem.deduction_nssf.toLocaleString()}</span></div>
-                <div className="flex justify-between text-rose-600"><span>SHA</span><span>- KES {payslipItem.deduction_sha.toLocaleString()}</span></div>
-                <div className="flex justify-between text-rose-600"><span>PAYE</span><span>- KES {payslipItem.deduction_paye.toLocaleString()}</span></div>
-                <div className="flex justify-between text-rose-600"><span>Other Deductions</span><span>- KES {payslipItem.other_deductions.toLocaleString()}</span></div>
-                <div className="flex justify-between font-bold border-t pt-2"><span>NET PAY</span><span>KES {payslipItem.net_pay.toLocaleString()}</span></div>
-                <p>Status: {payslipItem.status} | Method: {payslipItem.payment_method || "-"}</p>
+        {/* Add Expense Dialog */}
+        <Dialog open={expenseDialogOpen} onOpenChange={setExpenseDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Record Operational Expense</DialogTitle>
+            </DialogHeader>
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const fd = new FormData(e.currentTarget);
+                addExpenseMutation.mutate({
+                  category: String(fd.get("category")),
+                  amount: Number(fd.get("amount")),
+                  description: String(fd.get("description")),
+                  spentOn: String(fd.get("date")),
+                  method: String(fd.get("method")),
+                });
+              }}
+            >
+              <div>
+                <Label htmlFor="exp-cat">Expense Category</Label>
+                <Select name="category" defaultValue="operations">
+                  <SelectTrigger id="exp-cat"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="operations">Operations &amp; Maintenance</SelectItem>
+                    <SelectItem value="supplies">Classroom Supplies &amp; Books</SelectItem>
+                    <SelectItem value="food">Food &amp; Boarding</SelectItem>
+                    <SelectItem value="utilities">Electricity &amp; Water</SelectItem>
+                    <SelectItem value="other">Other Expenses</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-              <DialogFooter><Button variant="outline" onClick={() => setPayslipItem(null)}>Close</Button><Button onClick={() => window.print()}><Printer className="w-4 h-4 mr-2" /> Print Payslip</Button></DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )}
-
-        {isAddExpenseOpen && (
-          <Dialog open={isAddExpenseOpen} onOpenChange={setIsAddExpenseOpen}>
-            <DialogContent className="max-w-md">
-              <DialogHeader><DialogTitle>Record New Expense</DialogTitle></DialogHeader>
-              <div className="space-y-3">
-                <div><Label>Category</Label><Input value={expenseForm.category} onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })} /></div>
-                <div><Label>Amount (KES)</Label><Input type="number" value={expenseForm.amount} onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })} /></div>
-                <div><Label>Date</Label><Input type="date" value={expenseForm.spent_on} onChange={(e) => setExpenseForm({ ...expenseForm, spent_on: e.target.value })} /></div>
-                <div><Label>Payment Method</Label>
-                  <Select value={expenseForm.payment_method} onValueChange={(v) => setExpenseForm({ ...expenseForm, payment_method: v as any })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="bank">Bank</SelectItem><SelectItem value="mpesa">M-Pesa</SelectItem><SelectItem value="cash">Cash</SelectItem></SelectContent>
+              <div>
+                <Label htmlFor="exp-amt">Amount (KES)</Label>
+                <Input id="exp-amt" name="amount" type="number" required />
+              </div>
+              <div>
+                <Label htmlFor="exp-desc">Description</Label>
+                <Input id="exp-desc" name="description" placeholder="e.g. Science lab equipment" required />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label htmlFor="exp-date">Date</Label>
+                  <Input id="exp-date" name="date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
+                </div>
+                <div>
+                  <Label htmlFor="exp-method">Payment Method</Label>
+                  <Select name="method" defaultValue="bank">
+                    <SelectTrigger id="exp-method"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="bank">Bank Transfer</SelectItem>
+                      <SelectItem value="mpesa">M-Pesa</SelectItem>
+                      <SelectItem value="cash">Cash / Petty Cash</SelectItem>
+                      <SelectItem value="cheque">Cheque</SelectItem>
+                    </SelectContent>
                   </Select>
                 </div>
-                <div><Label>Description</Label><Input value={expenseForm.description} onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })} placeholder="What was this for?" /></div>
               </div>
-              <DialogFooter><Button variant="outline" onClick={() => setIsAddExpenseOpen(false)}>Cancel</Button><Button onClick={() => addExpenseMutation.mutate()} disabled={addExpenseMutation.isPending}>{addExpenseMutation.isPending ? "Saving..." : "Save Expense"}</Button></DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )}
+              <Button type="submit" className="w-full" disabled={addExpenseMutation.isPending}>
+                {addExpenseMutation.isPending ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
+                Save Expense
+              </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
     </AppShell>
   );
