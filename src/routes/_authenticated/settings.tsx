@@ -42,7 +42,10 @@ import {
 } from "@/components/ui/select";
 import { createHoiAccount } from "@/lib/school-admin.functions";
 import { updateStaffAccess } from "@/lib/staff-admin.functions";
-import { TEACHER_MODULES } from "@/lib/access";
+import { TEACHER_MODULES, SCHOOL_MODULES } from "@/lib/access";
+
+/** HOI gets all school modules except platform Users page. */
+const HOI_MODULES = SCHOOL_MODULES.filter((m) => m.key !== "users_schools");
 import { fileToDataUrl } from "@/lib/image-upload";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -131,6 +134,43 @@ function SettingsInner() {
   const [accessGrades, setAccessGrades] = useState<string[]>([]);
   const [accessModules, setAccessModules] = useState<string[]>([]);
   const [copiedCallback, setCopiedCallback] = useState(false);
+
+  // ---- Africa's Talking - Master SMS Gateway (Super Admin only) ----
+  const [atUsername, setAtUsername] = useState("");
+  const [atApiKey, setAtApiKey] = useState("");
+  const [atSenderId, setAtSenderId] = useState("");
+  const [atCostPerSms, setAtCostPerSms] = useState("1.00");
+  const [atSandbox, setAtSandbox] = useState(false);
+  const [savingAt, setSavingAt] = useState(false);
+
+  const { data: atSettings } = useQuery({
+    queryKey: ["superadmin_at_settings"],
+    enabled: isSuper,
+    queryFn: async () => {
+      const { data } = await supabase.from("system_sms_settings").select("*").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      return data;
+    },
+  });
+
+  useEffect(() => {
+    if (atSettings) {
+      setAtUsername(atSettings.at_username ?? "");
+      setAtApiKey(atSettings.at_api_key ?? "");
+      setAtSenderId(atSettings.default_sender_id ?? "");
+      setAtCostPerSms(String(atSettings.cost_per_sms ?? 1.0));
+      setAtSandbox(atSettings.is_sandbox ?? false);
+    }
+  }, [atSettings]);
+
+  const saveAtSettings = async () => {
+    if (!atUsername.trim() || !atApiKey.trim()) { toast.error("Enter AT Username and API Key."); return; }
+    setSavingAt(true);
+    const payload = { at_username: atUsername.trim(), at_api_key: atApiKey.trim(), default_sender_id: atSenderId.trim() || null, cost_per_sms: parseFloat(atCostPerSms) || 1.0, is_sandbox: atSandbox };
+    const { error } = atSettings?.id ? await supabase.from("system_sms_settings").update(payload).eq("id", atSettings.id) : await supabase.from("system_sms_settings").insert(payload);
+    setSavingAt(false);
+    if (error) toast.error("Failed to save Africa's Talking settings: " + error.message);
+    else { toast.success("Master SMS Gateway settings updated successfully."); void qc.invalidateQueries({ queryKey: ["superadmin_at_settings"] }); }
+  };
 
   const { data: schools } = useQuery({
     queryKey: ["all-schools"],
@@ -458,30 +498,7 @@ function SettingsInner() {
   const { data: myProfile } = useQuery({
     queryKey: ["my-signature", profile?.id],
     enabled: !!profile?.id,
-    queryFn: async () =>
-      (await supabase.from("profiles").select("signature_url").eq("id", profile!.id!).maybeSingle())
-        .data,
-  });
-
-  useEffect(() => {
-    if (myProfile?.signature_url) setSigData(myProfile.signature_url);
-  }, [myProfile?.signature_url]);
-
-  const saveSignature = useMutation({
-    mutationFn: async () => {
-      if (!sigData) throw new Error("Choose a signature image first.");
-      const { error } = await supabase
-        .from("profiles")
-        .update({ signature_url: sigData })
-        .eq("id", profile!.id!);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Signature saved — it now prints on report cards and merit lists.");
-      void qc.invalidateQueries({ queryKey: ["my-signature"] });
-      void qc.invalidateQueries({ queryKey: ["signatories"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
+        onError: (e: Error) => toast.error(e.message),
   });
 
   // ---- Streams ------------------------------------------------------------
@@ -981,7 +998,7 @@ function SettingsInner() {
                   </SelectTrigger>
                   <SelectContent>
                     {(grades ?? []).map((g) => (
-                      <SelectItem key={g.id} value={g.id}>
+                                      <SelectItem key={g.id} value={g.id}>
                         {g.name}
                       </SelectItem>
                     ))}
@@ -1165,6 +1182,22 @@ function SettingsInner() {
         </TabsContent>
 
         <TabsContent value="gateways" className="mt-4">
+          {isSuper ? (
+            <section className="card-karli mb-5 p-5">
+              <h2 className="flex items-center gap-2 font-display font-semibold"><MessageCircle className="size-4 text-primary" /> SMS Gateway Settings (Africa&apos;s Talking)</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Master API credentials used to dispatch SMS across all schools.</p>
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="space-y-1"><Label htmlFor="at_username">AT Username</Label><Input id="at_username" value={atUsername} onChange={(e) => setAtUsername(e.target.value)} placeholder="e.g. sandbox or your_app_name" /></div>
+                  <div className="space-y-1"><Label htmlFor="at_api_key">AT API Key</Label><Input id="at_api_key" type="password" value={atApiKey} onChange={(e) => setAtApiKey(e.target.value)} placeholder="Enter API Key" /></div>
+                  <div className="space-y-1"><Label htmlFor="at_sender_id">Default Sender ID (Alphanumeric)</Label><Input id="at_sender_id" value={atSenderId} onChange={(e) => setAtSenderId(e.target.value)} placeholder="e.g. KARLISOFT" /></div>
+                  <div className="space-y-1"><Label htmlFor="at_cost">Rate per SMS (KES)</Label><Input id="at_cost" type="number" step="0.10" value={atCostPerSms} onChange={(e) => setAtCostPerSms(e.target.value)} /></div>
+                </div>
+                <label className="flex items-center gap-2 text-sm"><Checkbox checked={atSandbox} onCheckedChange={(v) => setAtSandbox(v === true)} /> Enable Sandbox Mode (Testing)</label>
+                <Button onClick={saveAtSettings} disabled={savingAt}>{savingAt ? <Loader2 className="mr-2 size-4 animate-spin" /> : null} Save SMS Gateway Settings</Button>
+              </div>
+            </section>
+          ) : null}
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="card-karli p-5">
               <h2 className="flex items-center gap-2 font-display font-semibold">
