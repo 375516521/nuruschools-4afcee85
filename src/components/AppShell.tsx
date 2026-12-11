@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Users, IdCard, ClipboardList, Wallet, Settings,
   LogOut, GraduationCap, Menu, FileText, ShieldCheck,
   CalendarCheck, BookOpen, Boxes, DollarSign, BarChart3, UserCog,
-  WifiOff, Wifi, CalendarDays, NotebookPen, Settings2
+  WifiOff, Wifi, CalendarDays, NotebookPen, Settings2, MessageSquare
 } from "lucide-react";
 import { useState, useEffect, type ReactNode } from "react";
 
@@ -34,6 +34,7 @@ const NAV = [
   { to: "/timetable-settings", label: "Timetable Settings", icon: Settings2 },
   { to: "/homework", label: "Homework", icon: NotebookPen },
   { to: "/fees", label: "Fees & Finance", icon: Wallet },
+  { to: "/sms", label: "Bulk SMS", icon: MessageSquare },
   { to: "/library", label: "Library", icon: BookOpen },
   { to: "/assets", label: "Assets", icon: Boxes },
   { to: "/promotions", label: "Promotions", icon: GraduationCap },
