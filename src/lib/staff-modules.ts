@@ -1,4 +1,4 @@
-/** Browser-safe canonical module catalogue shared with server validation. */
+/** Browser-safe canonical module catalogue shared across client and server. */
 export const SCHOOL_MODULES: { key: string; route: string; label: string }[] = [
   { key: "dashboard", route: "/dashboard", label: "Dashboard" },
   { key: "learners", route: "/students", label: "Learners" },
@@ -20,7 +20,7 @@ export const SCHOOL_MODULES: { key: string; route: string; label: string }[] = [
   { key: "users_schools", route: "/users", label: "Users & Accounts" },
 ];
 
-/** Modules available for assignment to teachers (excludes administrative modules) */
+/** Modules available for assignment to teachers (excludes high-level admin settings). */
 export const TEACHER_MODULES = SCHOOL_MODULES.filter(
   (m) =>
     ![
