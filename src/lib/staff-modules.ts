@@ -7,11 +7,29 @@ export const SCHOOL_MODULES: { key: string; route: string; label: string }[] = [
   { key: "exams_marks", route: "/marks", label: "Exams & Marks" },
   { key: "exam_analytics", route: "/exams", label: "Exam Analytics" },
   { key: "report_cards", route: "/reports", label: "Report Cards" },
-  { key: "promotions", route: "/promotions", label: "Promotions" },
+  { key: "timetable", route: "/timetable", label: "Class Timetable" },
+  { key: "timetable_settings", route: "/timetable-settings", label: "Timetable Settings" },
+  { key: "homework", route: "/homework", label: "Homework" },
   { key: "fees_finance", route: "/fees", label: "Fees & Finance" },
   { key: "library", route: "/library", label: "Library" },
   { key: "assets", route: "/assets", label: "Assets" },
+  { key: "promotions", route: "/promotions", label: "Promotions" },
+  { key: "teachers", route: "/teachers", label: "Teachers" },
+  { key: "payroll", route: "/payroll", label: "Payroll & Expenses" },
   { key: "settings", route: "/settings", label: "Settings" },
   { key: "users_schools", route: "/users", label: "Users & Accounts" },
 ];
-export const TEACHER_MODULES = SCHOOL_MODULES.filter((m) => !["dashboard", "settings", "users_schools", "promotions"].includes(m.key));
+
+/** Modules available for assignment to teachers (excludes administrative modules) */
+export const TEACHER_MODULES = SCHOOL_MODULES.filter(
+  (m) =>
+    ![
+      "dashboard",
+      "settings",
+      "users_schools",
+      "promotions",
+      "teachers",
+      "payroll",
+      "timetable_settings",
+    ].includes(m.key),
+);
