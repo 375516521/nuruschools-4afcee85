@@ -17,6 +17,8 @@ export const ROUTE_MODULE: Record<string, string> = {
   "/fees": "fees_finance",
   "/library": "library",
   "/assets": "assets",
+  "/gate-mode": "gate_mode",
+  "/bus-mode": "bus_mode",
   "/timetable": "timetable",
   "/timetable-settings": "timetable_settings",
   "/homework": "homework",

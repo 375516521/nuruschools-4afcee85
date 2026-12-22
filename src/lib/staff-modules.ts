@@ -13,6 +13,8 @@ export const SCHOOL_MODULES: { key: string; route: string; label: string }[] = [
   { key: "fees_finance", route: "/fees", label: "Fees & Finance" },
   { key: "library", route: "/library", label: "Library" },
   { key: "assets", route: "/assets", label: "Assets" },
+  { key: "gate_mode", route: "/gate-mode", label: "Gate Mode" },
+  { key: "bus_mode", route: "/bus-mode", label: "Bus Mode" },
   { key: "promotions", route: "/promotions", label: "Promotions" },
   { key: "teachers", route: "/teachers", label: "Teachers" },
   { key: "payroll", route: "/payroll", label: "Payroll & Expenses" },

@@ -16,9 +16,11 @@ import { Route as ParentRouteImport } from './routes/parent'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAssetsRouteImport } from './routes/_authenticated/assets'
 import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authenticated/attendance'
+import { Route as AuthenticatedBusModeRouteImport } from './routes/_authenticated/bus-mode'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedExamsRouteImport } from './routes/_authenticated/exams'
 import { Route as AuthenticatedFeesRouteImport } from './routes/_authenticated/fees'
+import { Route as AuthenticatedGateModeRouteImport } from './routes/_authenticated/gate-mode'
 import { Route as AuthenticatedHomeworkRouteImport } from './routes/_authenticated/homework'
 import { Route as AuthenticatedIdCardsRouteImport } from './routes/_authenticated/id-cards'
 import { Route as AuthenticatedLibraryRouteImport } from './routes/_authenticated/library'
@@ -27,6 +29,7 @@ import { Route as AuthenticatedPayrollRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedPromotionsRouteImport } from './routes/_authenticated/promotions'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedSmsRouteImport } from './routes/_authenticated/sms'
 import { Route as AuthenticatedStudentsRouteImport } from './routes/_authenticated/students'
 import { Route as AuthenticatedTeachersRouteImport } from './routes/_authenticated/teachers'
 import { Route as AuthenticatedTimetableRouteImport } from './routes/_authenticated/timetable'
@@ -69,6 +72,11 @@ const AuthenticatedAttendanceRoute = AuthenticatedAttendanceRouteImport.update({
   path: '/attendance',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedBusModeRoute = AuthenticatedBusModeRouteImport.update({
+  id: '/bus-mode',
+  path: '/bus-mode',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -82,6 +90,11 @@ const AuthenticatedExamsRoute = AuthenticatedExamsRouteImport.update({
 const AuthenticatedFeesRoute = AuthenticatedFeesRouteImport.update({
   id: '/fees',
   path: '/fees',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedGateModeRoute = AuthenticatedGateModeRouteImport.update({
+  id: '/gate-mode',
+  path: '/gate-mode',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedHomeworkRoute = AuthenticatedHomeworkRouteImport.update({
@@ -122,6 +135,11 @@ const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedSmsRoute = AuthenticatedSmsRouteImport.update({
+  id: '/sms',
+  path: '/sms',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedStudentsRoute = AuthenticatedStudentsRouteImport.update({
@@ -169,9 +187,11 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/assets': typeof AuthenticatedAssetsRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
+  '/bus-mode': typeof AuthenticatedBusModeRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/exams': typeof AuthenticatedExamsRoute
   '/fees': typeof AuthenticatedFeesRoute
+  '/gate-mode': typeof AuthenticatedGateModeRoute
   '/homework': typeof AuthenticatedHomeworkRoute
   '/id-cards': typeof AuthenticatedIdCardsRoute
   '/library': typeof AuthenticatedLibraryRoute
@@ -180,6 +200,7 @@ export interface FileRoutesByFullPath {
   '/promotions': typeof AuthenticatedPromotionsRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/sms': typeof AuthenticatedSmsRoute
   '/students': typeof AuthenticatedStudentsRoute
   '/teachers': typeof AuthenticatedTeachersRoute
   '/timetable': typeof AuthenticatedTimetableRoute
@@ -195,9 +216,11 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/assets': typeof AuthenticatedAssetsRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
+  '/bus-mode': typeof AuthenticatedBusModeRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/exams': typeof AuthenticatedExamsRoute
   '/fees': typeof AuthenticatedFeesRoute
+  '/gate-mode': typeof AuthenticatedGateModeRoute
   '/homework': typeof AuthenticatedHomeworkRoute
   '/id-cards': typeof AuthenticatedIdCardsRoute
   '/library': typeof AuthenticatedLibraryRoute
@@ -206,6 +229,7 @@ export interface FileRoutesByTo {
   '/promotions': typeof AuthenticatedPromotionsRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/sms': typeof AuthenticatedSmsRoute
   '/students': typeof AuthenticatedStudentsRoute
   '/teachers': typeof AuthenticatedTeachersRoute
   '/timetable': typeof AuthenticatedTimetableRoute
@@ -223,9 +247,11 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/assets': typeof AuthenticatedAssetsRoute
   '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
+  '/_authenticated/bus-mode': typeof AuthenticatedBusModeRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/exams': typeof AuthenticatedExamsRoute
   '/_authenticated/fees': typeof AuthenticatedFeesRoute
+  '/_authenticated/gate-mode': typeof AuthenticatedGateModeRoute
   '/_authenticated/homework': typeof AuthenticatedHomeworkRoute
   '/_authenticated/id-cards': typeof AuthenticatedIdCardsRoute
   '/_authenticated/library': typeof AuthenticatedLibraryRoute
@@ -234,6 +260,7 @@ export interface FileRoutesById {
   '/_authenticated/promotions': typeof AuthenticatedPromotionsRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/sms': typeof AuthenticatedSmsRoute
   '/_authenticated/students': typeof AuthenticatedStudentsRoute
   '/_authenticated/teachers': typeof AuthenticatedTeachersRoute
   '/_authenticated/timetable': typeof AuthenticatedTimetableRoute
@@ -251,9 +278,11 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/assets'
     | '/attendance'
+    | '/bus-mode'
     | '/dashboard'
     | '/exams'
     | '/fees'
+    | '/gate-mode'
     | '/homework'
     | '/id-cards'
     | '/library'
@@ -262,6 +291,7 @@ export interface FileRouteTypes {
     | '/promotions'
     | '/reports'
     | '/settings'
+    | '/sms'
     | '/students'
     | '/teachers'
     | '/timetable'
@@ -277,9 +307,11 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/assets'
     | '/attendance'
+    | '/bus-mode'
     | '/dashboard'
     | '/exams'
     | '/fees'
+    | '/gate-mode'
     | '/homework'
     | '/id-cards'
     | '/library'
@@ -288,6 +320,7 @@ export interface FileRouteTypes {
     | '/promotions'
     | '/reports'
     | '/settings'
+    | '/sms'
     | '/students'
     | '/teachers'
     | '/timetable'
@@ -304,9 +337,11 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_authenticated/assets'
     | '/_authenticated/attendance'
+    | '/_authenticated/bus-mode'
     | '/_authenticated/dashboard'
     | '/_authenticated/exams'
     | '/_authenticated/fees'
+    | '/_authenticated/gate-mode'
     | '/_authenticated/homework'
     | '/_authenticated/id-cards'
     | '/_authenticated/library'
@@ -315,6 +350,7 @@ export interface FileRouteTypes {
     | '/_authenticated/promotions'
     | '/_authenticated/reports'
     | '/_authenticated/settings'
+    | '/_authenticated/sms'
     | '/_authenticated/students'
     | '/_authenticated/teachers'
     | '/_authenticated/timetable'
@@ -385,6 +421,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAttendanceRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/bus-mode': {
+      id: '/_authenticated/bus-mode'
+      path: '/bus-mode'
+      fullPath: '/bus-mode'
+      preLoaderRoute: typeof AuthenticatedBusModeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
@@ -404,6 +447,13 @@ declare module '@tanstack/react-router' {
       path: '/fees'
       fullPath: '/fees'
       preLoaderRoute: typeof AuthenticatedFeesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/gate-mode': {
+      id: '/_authenticated/gate-mode'
+      path: '/gate-mode'
+      fullPath: '/gate-mode'
+      preLoaderRoute: typeof AuthenticatedGateModeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/homework': {
@@ -462,6 +512,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/sms': {
+      id: '/_authenticated/sms'
+      path: '/sms'
+      fullPath: '/sms'
+      preLoaderRoute: typeof AuthenticatedSmsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/students': {
       id: '/_authenticated/students'
       path: '/students'
@@ -517,9 +574,11 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAssetsRoute: typeof AuthenticatedAssetsRoute
   AuthenticatedAttendanceRoute: typeof AuthenticatedAttendanceRoute
+  AuthenticatedBusModeRoute: typeof AuthenticatedBusModeRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedExamsRoute: typeof AuthenticatedExamsRoute
   AuthenticatedFeesRoute: typeof AuthenticatedFeesRoute
+  AuthenticatedGateModeRoute: typeof AuthenticatedGateModeRoute
   AuthenticatedHomeworkRoute: typeof AuthenticatedHomeworkRoute
   AuthenticatedIdCardsRoute: typeof AuthenticatedIdCardsRoute
   AuthenticatedLibraryRoute: typeof AuthenticatedLibraryRoute
@@ -528,6 +587,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPromotionsRoute: typeof AuthenticatedPromotionsRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedSmsRoute: typeof AuthenticatedSmsRoute
   AuthenticatedStudentsRoute: typeof AuthenticatedStudentsRoute
   AuthenticatedTeachersRoute: typeof AuthenticatedTeachersRoute
   AuthenticatedTimetableRoute: typeof AuthenticatedTimetableRoute
@@ -538,9 +598,11 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAssetsRoute: AuthenticatedAssetsRoute,
   AuthenticatedAttendanceRoute: AuthenticatedAttendanceRoute,
+  AuthenticatedBusModeRoute: AuthenticatedBusModeRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedExamsRoute: AuthenticatedExamsRoute,
   AuthenticatedFeesRoute: AuthenticatedFeesRoute,
+  AuthenticatedGateModeRoute: AuthenticatedGateModeRoute,
   AuthenticatedHomeworkRoute: AuthenticatedHomeworkRoute,
   AuthenticatedIdCardsRoute: AuthenticatedIdCardsRoute,
   AuthenticatedLibraryRoute: AuthenticatedLibraryRoute,
@@ -549,6 +611,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPromotionsRoute: AuthenticatedPromotionsRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedSmsRoute: AuthenticatedSmsRoute,
   AuthenticatedStudentsRoute: AuthenticatedStudentsRoute,
   AuthenticatedTeachersRoute: AuthenticatedTeachersRoute,
   AuthenticatedTimetableRoute: AuthenticatedTimetableRoute,

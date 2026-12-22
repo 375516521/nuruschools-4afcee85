@@ -162,6 +162,36 @@ export const sendPersonalizedBulkSms = createServerFn({ method: "POST" })
 
     if (data.recipients.length === 0) throw new Error("No recipients provided.");
 
+    const { data: canAccessSchool, error: accessError } = await supabase.rpc("in_my_school", {
+      _school: data.schoolId,
+    });
+    if (accessError || canAccessSchool !== true) {
+      throw new Error("You do not have permission to send SMS for this school.");
+    }
+
+    const studentIds = [...new Set(data.recipients.flatMap((recipient) => recipient.studentId ? [recipient.studentId] : []))];
+    const studentsById = new Map<string, { guardian_phone: string | null }>();
+    for (let start = 0; start < studentIds.length; start += 500) {
+      const batch = studentIds.slice(start, start + 500);
+      const { data: students, error: studentsError } = await supabase
+        .from("students")
+        .select("id, guardian_phone")
+        .eq("school_id", data.schoolId)
+        .in("id", batch);
+      if (studentsError) throw new Error("Could not verify the SMS recipients for this school.");
+      for (const student of students ?? []) studentsById.set(student.id, student);
+    }
+
+    for (const recipient of data.recipients) {
+      if (!recipient.studentId) continue;
+      const student = studentsById.get(recipient.studentId);
+      const expectedPhone = student?.guardian_phone ? formatKenyanPhone(student.guardian_phone) : null;
+      const recipientPhone = formatKenyanPhone(recipient.phone);
+      if (!student || !expectedPhone || recipientPhone !== expectedPhone) {
+        throw new Error("A selected parent phone could not be verified against its learner record.");
+      }
+    }
+
     const { data: settings } = await supabase
       .from("system_sms_settings" as any)
       .select("*")
