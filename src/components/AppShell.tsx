@@ -30,6 +30,10 @@ const NAV = [
   { to: "/marks", label: "Exams & Marks", icon: ClipboardList },
   { to: "/exams", label: "Exam Analytics", icon: BarChart3 },
   { to: "/reports", label: "Report Cards", icon: FileText },
+  // Add inside NAV array in src/components/AppShell.tsx:
+  { to: "/gate-mode", label: "Gate Mode", icon: QrCode },
+  { to: "/bus-mode", label: "Bus Mode", icon: Bus },
+
   { to: "/timetable", label: "Class Timetable", icon: CalendarDays },
   { to: "/timetable-settings", label: "Timetable Settings", icon: Settings2 },
   { to: "/homework", label: "Homework", icon: NotebookPen },
