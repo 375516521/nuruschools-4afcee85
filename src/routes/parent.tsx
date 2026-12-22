@@ -14,6 +14,8 @@ import {
   Bell,
   Printer,
   Sparkles,
+  UserCheck,
+  CalendarSearch,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -234,7 +236,6 @@ function Dashboard({
   const balance = billed - paid;
   const unlocked = Boolean(summary["unlocked"]);
 
-  // School contact info - real school, not hardcoded KARLI
   const { data: schoolInfo } = useQuery({
     queryKey: ["school-contact", schoolId],
     enabled: !!schoolId,
@@ -455,12 +456,15 @@ function Dashboard({
           </div>
         ) : (
           <Tabs defaultValue="overview" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="overview" className="gap-2">
                 <Wallet className="size-4" /> Fees & Results
               </TabsTrigger>
               <TabsTrigger value="homework" className="gap-2">
                 <BookOpen className="size-4" /> Homework
+              </TabsTrigger>
+              <TabsTrigger value="attendance" className="gap-2">
+                <UserCheck className="size-4" /> Attendance
               </TabsTrigger>
             </TabsList>
 
@@ -578,6 +582,17 @@ function Dashboard({
                 <p className="text-sm text-muted-foreground text-center py-6">No homework assigned for this grade yet.</p>
               )}
             </TabsContent>
+
+            <TabsContent value="attendance" className="space-y-4 pt-4">
+              {/* Today's Status Banner */}
+              <div className="rounded-xl border p-4 text-center bg-card shadow-sm">
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Today&apos;s Gate Status</p>
+                <div className="mt-2 flex items-center justify-center gap-2">
+                  <AttendanceTodayBadge studentId={s["id"] as string} />
+                </div>
+              </div>
+              <AttendanceTab studentId={s["id"] as string} schoolId={schoolId as string} />
+            </TabsContent>
           </Tabs>
         )}
 
@@ -587,6 +602,170 @@ function Dashboard({
           {schoolEmail ? ` · Email: ${schoolEmail}` : ""}
         </p>
       </main>
+    </div>
+  );
+}
+
+type AttendanceLog = {
+  id: string;
+  date: string;
+  type: string;
+  time: string | null;
+  location: string | null;
+  method: string | null;
+};
+
+function fmtTime(v: string | null) {
+  if (!v) return "—";
+  if (v.includes("T")) return new Date(v).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const parts = v.split(":");
+  const hh = Number(parts[0]);
+  const ampm = hh >= 12 ? "PM" : "AM";
+  const h12 = hh % 12 || 12;
+  return `${String(h12).padStart(2, "0")}:${parts[1]} ${ampm}`;
+}
+
+function todayLocalISO() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+const ATTENDANCE_LABELS: Record<string, string> = {
+  gate_in: "Arrived at School",
+  gate_out: "Left School",
+  bus_board: "Boarded Bus",
+  bus_drop: "Dropped from Bus",
+};
+
+function AttendanceTodayBadge({ studentId }: { studentId: string }) {
+  const today = todayLocalISO();
+  const { data: todayLogs } = useQuery({
+    queryKey: ["parent-attendance-today", studentId, today],
+    enabled: !!studentId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("attendance_logs")
+        .select("id, date, type, time, location, method")
+        .eq("student_id", studentId)
+        .eq("date", today)
+        .order("time", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as AttendanceLog[];
+    },
+  });
+  const arrived = todayLogs?.find((l) => l.type === "gate_in");
+  if (arrived) {
+    return (
+      <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-800">
+        <UserCheck className="size-4 mr-1" /> Arrived {fmtTime(arrived.time)}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full bg-red-100 px-3 py-1 text-sm font-semibold text-red-800">
+      Not Arrived Yet
+    </span>
+  );
+}
+
+function AttendanceTab({ studentId, schoolId }: { studentId: string; schoolId: string }) {
+  const today = todayLocalISO();
+  const [searchDate, setSearchDate] = useState(today);
+  const [appliedDate, setAppliedDate] = useState(today);
+
+  const { data: logs, isLoading } = useQuery({
+    queryKey: ["parent-attendance", studentId, appliedDate],
+    enabled: !!studentId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("attendance_logs")
+        .select("id, date, type, time, location, method")
+        .eq("student_id", studentId)
+        .eq("date", appliedDate)
+        .order("time", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as AttendanceLog[];
+    },
+  });
+
+  const { data: todayLogs } = useQuery({
+    queryKey: ["parent-attendance-today-2", studentId, today],
+    enabled: !!studentId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("attendance_logs")
+        .select("id, date, type, time, location, method")
+        .eq("student_id", studentId)
+        .eq("date", today)
+        .order("time", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as AttendanceLog[];
+    },
+  });
+
+  const byType = (list: AttendanceLog[] | undefined, type: string) => list?.find((l) => l.type === type);
+  const boarded = byType(todayLogs, "bus_board");
+  const dropped = byType(todayLogs, "bus_drop");
+  const left = byType(todayLogs, "gate_out");
+  const isToday = appliedDate === today;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-2 text-center text-xs">
+        <div className="rounded-lg bg-secondary/60 p-2">
+          <p className="text-muted-foreground">Bus Board</p>
+          <p className="font-semibold">{boarded ? fmtTime(boarded.time) : "—"}</p>
+        </div>
+        <div className="rounded-lg bg-secondary/60 p-2">
+          <p className="text-muted-foreground">Bus Drop</p>
+          <p className="font-semibold">{dropped ? fmtTime(dropped.time) : "—"}</p>
+        </div>
+        <div className="rounded-lg bg-secondary/60 p-2">
+          <p className="text-muted-foreground">Left School</p>
+          <p className="font-semibold">{left ? fmtTime(left.time) : "—"}</p>
+        </div>
+      </div>
+      {boarded?.location ? (
+        <p className="text-center text-xs text-muted-foreground">Bus / Route: {boarded.location}</p>
+      ) : null}
+
+      <Card className="p-4">
+        <div className="flex items-center gap-2">
+          <CalendarSearch className="size-4 text-primary" />
+          <h4 className="font-semibold text-sm">Search Past Attendance</h4>
+        </div>
+        <div className="mt-3 flex gap-2">
+          <Input type="date" value={searchDate} max={today} onChange={(e) => setSearchDate(e.target.value)} className="flex-1" />
+          <Button onClick={() => searchDate && setAppliedDate(searchDate)} disabled={!searchDate}>
+            <Search className="size-4 mr-1" /> Search
+          </Button>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Showing: {new Date(appliedDate + "T00:00:00").toLocaleDateString()}
+          {isToday ? " (Today)" : " (Past record - day closed)"}
+        </p>
+      </Card>
+
+      <Card className="p-4">
+        <h4 className="font-semibold text-sm mb-3">Record for {new Date(appliedDate + "T00:00:00").toLocaleDateString()}</h4>
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="size-4 animate-spin" /> Loading...</p>
+        ) : (logs?.length ?? 0) === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-4">No attendance record for this date.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {logs!.map((l) => (
+              <li key={l.id} className="flex items-center justify-between py-2 text-sm">
+                <span>
+                  {ATTENDANCE_LABELS[l.type] ?? l.type}
+                  {l.location ? <span className="block text-xs text-muted-foreground">{l.location} · {l.method ?? "qr"}</span> : null}
+                </span>
+                <span className="font-mono font-semibold">{fmtTime(l.time)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }
