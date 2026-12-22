@@ -245,6 +245,132 @@ export type Database = {
           },
         ]
       }
+      attendance_days: {
+        Row: {
+          closed_at: string | null
+          closed_by: string | null
+          created_at: string
+          date: string
+          id: string
+          reopen_reason: string | null
+          school_id: string
+          status: string
+          summary: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          date: string
+          id?: string
+          reopen_reason?: string | null
+          school_id: string
+          status?: string
+          summary?: Json | null
+        }
+        Update: {
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          date?: string
+          id?: string
+          reopen_reason?: string | null
+          school_id?: string
+          status?: string
+          summary?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_days_closed_by_fkey"
+            columns: ["closed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_days_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attendance_logs: {
+        Row: {
+          bus_number: string | null
+          created_at: string
+          date: string
+          device_name: string | null
+          id: string
+          location: string | null
+          method: string
+          recorded_by: string | null
+          route_name: string | null
+          school_id: string
+          student_id: string
+          time: string
+          trip_type: string | null
+          type: string
+        }
+        ComputedFields: never
+        Insert: {
+          bus_number?: string | null
+          created_at?: string
+          date?: string
+          device_name?: string | null
+          id?: string
+          location?: string | null
+          method?: string
+          recorded_by?: string | null
+          route_name?: string | null
+          school_id: string
+          student_id: string
+          time?: string
+          trip_type?: string | null
+          type: string
+        }
+        Update: {
+          bus_number?: string | null
+          created_at?: string
+          date?: string
+          device_name?: string | null
+          id?: string
+          location?: string | null
+          method?: string
+          recorded_by?: string | null
+          route_name?: string | null
+          school_id?: string
+          student_id?: string
+          time?: string
+          trip_type?: string | null
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_logs_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_logs_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_logs_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string
@@ -1796,6 +1922,200 @@ export type Database = {
         }
         Relationships: []
       }
+      sms_credits: {
+        Row: {
+          balance: number
+          school_id: string
+          total_allocated: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          balance?: number
+          school_id: string
+          total_allocated?: number
+          updated_at?: string
+        }
+        Update: {
+          balance?: number
+          school_id?: string
+          total_allocated?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_credits_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: true
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sms_logs: {
+        Row: {
+          at_message_id: string | null
+          category: string
+          created_at: string
+          error_message: string | null
+          id: string
+          message: string
+          parent_phone: string | null
+          recipient_name: string | null
+          recipient_phone: string
+          school_id: string
+          sent_at: string | null
+          sent_by: string | null
+          status: string
+          student_id: string | null
+          units: number
+        }
+        ComputedFields: never
+        Insert: {
+          at_message_id?: string | null
+          category?: string
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          message: string
+          parent_phone?: string | null
+          recipient_name?: string | null
+          recipient_phone: string
+          school_id: string
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: string
+          student_id?: string | null
+          units?: number
+        }
+        Update: {
+          at_message_id?: string | null
+          category?: string
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          message?: string
+          parent_phone?: string | null
+          recipient_name?: string | null
+          recipient_phone?: string
+          school_id?: string
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: string
+          student_id?: string | null
+          units?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_logs_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sms_logs_sent_by_fkey"
+            columns: ["sent_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sms_logs_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sms_templates: {
+        Row: {
+          body: string
+          category: string
+          created_at: string
+          id: string
+          is_system: boolean
+          school_id: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          category?: string
+          created_at?: string
+          id?: string
+          is_system?: boolean
+          school_id: string
+          title: string
+        }
+        Update: {
+          body?: string
+          category?: string
+          created_at?: string
+          id?: string
+          is_system?: boolean
+          school_id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_templates_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sms_topup_requests: {
+        Row: {
+          amount_kes: number
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          id: string
+          payment_reference: string | null
+          requested_by: string | null
+          requested_credits: number
+          school_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_kes?: number
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          id?: string
+          payment_reference?: string | null
+          requested_by?: string | null
+          requested_credits: number
+          school_id: string
+          status?: string
+        }
+        Update: {
+          amount_kes?: number
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          id?: string
+          payment_reference?: string | null
+          requested_by?: string | null
+          requested_credits?: number
+          school_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_topup_requests_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       streams: {
         Row: {
           grade_id: string
@@ -1971,6 +2291,40 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      system_sms_settings: {
+        Row: {
+          at_api_key: string
+          at_username: string
+          cost_per_sms: number
+          default_sender_id: string | null
+          id: string
+          is_sandbox: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          at_api_key: string
+          at_username: string
+          cost_per_sms?: number
+          default_sender_id?: string | null
+          id?: string
+          is_sandbox?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          at_api_key?: string
+          at_username?: string
+          cost_per_sms?: number
+          default_sender_id?: string | null
+          id?: string
+          is_sandbox?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
       }
       teacher_access: {
         Row: {
@@ -2435,6 +2789,10 @@ export type Database = {
     }
     Functions: {
       current_school_id: { Args: Record<PropertyKey, never>; Returns: string }
+      deduct_school_sms_credits: {
+        Args: { _school_id: string; _units: number }
+        Returns: boolean
+      }
       generate_adm_no: {
         Args: { _school_id: string; _year: number }
         Returns: string
