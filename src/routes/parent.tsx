@@ -276,12 +276,11 @@ function Dashboard({
         .eq("school_id", schoolId!)
         .order("due_date", { ascending: true })
         .limit(20);
-      if (gradeId) q = q.eq("class_id", gradeId);
-      else q = q.eq("grade_name", gradeName!);
+     if (gradeId) q = q.eq("class_id", gradeId);
       return (await q).data ?? [];
     },
   });
-
+  
   const famTotals = familyData ? familyTotals(familyData) : null;
 
   return (
