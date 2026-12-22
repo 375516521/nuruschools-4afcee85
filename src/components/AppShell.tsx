@@ -4,7 +4,8 @@ import {
   LayoutDashboard, Users, IdCard, ClipboardList, Wallet, Settings,
   LogOut, GraduationCap, Menu, FileText, ShieldCheck,
   CalendarCheck, BookOpen, Boxes, DollarSign, BarChart3, UserCog,
-  WifiOff, Wifi, CalendarDays, NotebookPen, Settings2, MessageSquare
+  WifiOff, Wifi, CalendarDays, NotebookPen, Settings2, MessageSquare,
+  QrCode, Bus
 } from "lucide-react";
 import { useState, useEffect, type ReactNode } from "react";
 
@@ -30,10 +31,8 @@ const NAV = [
   { to: "/marks", label: "Exams & Marks", icon: ClipboardList },
   { to: "/exams", label: "Exam Analytics", icon: BarChart3 },
   { to: "/reports", label: "Report Cards", icon: FileText },
-  // Add inside NAV array in src/components/AppShell.tsx:
   { to: "/gate-mode", label: "Gate Mode", icon: QrCode },
   { to: "/bus-mode", label: "Bus Mode", icon: Bus },
-
   { to: "/timetable", label: "Class Timetable", icon: CalendarDays },
   { to: "/timetable-settings", label: "Timetable Settings", icon: Settings2 },
   { to: "/homework", label: "Homework", icon: NotebookPen },
@@ -58,11 +57,11 @@ function useOnlineStatus() {
     setIsOnline(navigator.onLine);
     const offline = () => setIsOnline(false);
     const online = () => setIsOnline(true);
-    window.addEventListener('offline', offline);
-    window.addEventListener('online', online);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
     return () => {
-      window.removeEventListener('offline', offline);
-      window.removeEventListener('online', online);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
     };
   }, []);
   return isOnline;
@@ -237,8 +236,11 @@ export function AppShell({ title, subtitle, actions, children }: {
             <p className="text-[11px] uppercase tracking-wide text-sidebar-foreground/60">Active</p>
             <p className="text-sm font-semibold text-sidebar-primary">{termLabel}</p>
           </div>
-          <Button variant="ghost" onClick={signOut}
-            className="w-full justify-start text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+          <Button
+            variant="ghost"
+            onClick={signOut}
+            className="w-full justify-start text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          >
             <LogOut className="size-4" /> Sign out
           </Button>
         </div>
@@ -257,8 +259,11 @@ export function AppShell({ title, subtitle, actions, children }: {
               <SheetTitle className="sr-only">Menu</SheetTitle>
               <div className="mb-6">{brand}</div>
               <NavList onNavigate={() => setOpen(false)} />
-              <Button variant="ghost" onClick={signOut}
-                className="mt-6 w-full justify-start text-sidebar-foreground/75 hover:bg-sidebar-accent">
+              <Button
+                variant="ghost"
+                onClick={signOut}
+                className="mt-6 w-full justify-start text-sidebar-foreground/75 hover:bg-sidebar-accent"
+              >
                 <LogOut className="size-4" /> Sign out
               </Button>
             </SheetContent>
