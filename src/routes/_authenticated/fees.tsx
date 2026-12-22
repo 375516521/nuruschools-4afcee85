@@ -949,7 +949,7 @@ function FeesPage() {
                   </span>
                 </div>
               </div>
-              <DocFooter school={school} />
+<DocFooter note="Thank you for your payment. Keep this receipt safe for your records." />
             </div>
             <DialogFooter className="print:hidden">
               <Button variant="outline" onClick={() => setReceipt(null)}>Close</Button>
