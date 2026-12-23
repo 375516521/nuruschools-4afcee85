@@ -49,9 +49,8 @@ const HOI_MODULES = SCHOOL_MODULES.filter((m) => m.key !== "users_schools");
 import { fileToDataUrl } from "@/lib/image-upload";
 import { Checkbox } from "@/components/ui/checkbox";
 
-/** Module keys must match ROUTE_MODULE in src/lib/access.ts. */
-const MODULES = TEACHER_MODULES.map((m) => m.key);
-const moduleLabel = (k: string) => TEACHER_MODULES.find((m) => m.key === k)?.label ?? k;
+const moduleLabel = (k: string) =>
+  SCHOOL_MODULES.find((m) => m.key === k)?.label ?? k;
 
 export const Route = createFileRoute("/_authenticated/settings")({
   component: SettingsPage,
