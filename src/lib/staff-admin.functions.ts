@@ -219,8 +219,8 @@ export const createTeacherAccount = createServerFn({ method: "POST" })
     if (authErr) throw friendlyDbError(authErr.message, "Could not create user account.");
     const newUserId = authData.user.id;
 
-    // Profile & Teacher row
-    await supabaseAdmin.from("profiles").upsert({
+        // Profile, Teacher & Role rows (with error checks + rollback)
+    const { error: pErr } = await supabaseAdmin.from("profiles").upsert({
       id: newUserId,
       full_name: data.full_name,
       username,
@@ -229,20 +229,35 @@ export const createTeacherAccount = createServerFn({ method: "POST" })
       school_id: data.school_id,
       title: "Teacher",
     });
+    if (pErr) {
+      await supabaseAdmin.auth.admin.deleteUser(newUserId).catch(() => {});
+      throw friendlyDbError(pErr.message, "Could not save teacher profile.");
+    }
 
-    await supabaseAdmin.from("teachers").insert({
+    const { error: tErr } = await supabaseAdmin.from("teachers").insert({
       id: newUserId,
       user_id: newUserId,
       school_id: data.school_id,
+      full_name: data.full_name,
+      email,
+      phone: data.phone || null,
       tsc_number: data.tsc_number || null,
       is_active: true,
     });
+    if (tErr) {
+      await supabaseAdmin.auth.admin.deleteUser(newUserId).catch(() => {});
+      throw friendlyDbError(tErr.message, "Could not save teacher record.");
+    }
 
-    await supabaseAdmin.from("user_roles").insert({
+    const { error: rErr } = await supabaseAdmin.from("user_roles").insert({
       user_id: newUserId,
       school_id: data.school_id,
       role: "teacher",
     });
+    if (rErr) {
+      await supabaseAdmin.auth.admin.deleteUser(newUserId).catch(() => {});
+      throw friendlyDbError(rErr.message, "Could not assign teacher role.");
+    }
 
     await supabaseAdmin.from("audit_logs").insert({
       school_id: data.school_id,
