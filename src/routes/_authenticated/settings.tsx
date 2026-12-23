@@ -1146,32 +1146,75 @@ function SettingsInner() {
               </section>
             ) : null}
 
-            {isAdmin ? (
-              <section className="card-karli p-5">
-                <h2 className="flex items-center gap-2 font-display font-semibold">
-                  <ShieldCheck className="size-4 text-primary" /> Change a staff member&apos;s classes &amp; modules
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {isSuper ? "Choose which grades and modules each Head of Institution or teacher may work with." : "Choose which grades and modules each of your teachers may work with."}
-                </p>
-                <div className="mt-3 space-y-2">
-                  <Select value={accessUser} onValueChange={setAccessUser}>
-                    <SelectTrigger>
-                      <SelectValue placeholder={isSuper ? "Head of Institution or teacher" : "Teacher"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(hoiPeople ?? []).map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {(p.full_name || p.email) as string}
-                          {p.role ? ` — ${p.role === "hoi" ? "Head of Institution" : "teacher"}` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="max-h-44 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">Grades</p>
+                              <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                          Grades {isSelectedHoi ? "(optional)" : ""}
+                        </p>
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-primary hover:underline"
+                          onClick={() => {
+                            const allIds = (grades ?? []).map((g) => g.id);
+                            setAccessGrades(
+                              accessGrades.length === allIds.length ? [] : allIds,
+                            );
+                          }}
+                        >
+                          {accessGrades.length === (grades ?? []).length ? "Clear" : "Select all"}
+                        </button>
+                      </div>
                       {(grades ?? []).map((g) => (
+                        <label key={g.id} className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={accessGrades.includes(g.id)}
+                            onCheckedChange={(v) =>
+                              setAccessGrades((prev) =>
+                                v ? [...prev, g.id] : prev.filter((x) => x !== g.id),
+                              )
+                            }
+                          />
+                          {g.name}
+                        </label>
+                      ))}
+                    </div>
+
+                    <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                          Modules ({assignableModules.length})
+                        </p>
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-primary hover:underline"
+                          onClick={() =>
+                            setAccessModules(
+                              accessModules.length === assignableModules.length
+                                ? []
+                                : assignableModules,
+                            )
+                          }
+                        >
+                          {accessModules.length === assignableModules.length ? "Clear" : "Select all"}
+                        </button>
+                      </div>
+                      {assignableModules.map((m) => (
+                        <label key={m} className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={accessModules.includes(m)}
+                            onCheckedChange={(v) =>
+                              setAccessModules((prev) =>
+                                v ? [...prev, m] : prev.filter((x) => x !== m),
+                              )
+                            }
+                          />
+                          {moduleLabel(m)}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
                         <label key={g.id} className="flex items-center gap-2 text-sm">
                           <Checkbox
                             checked={accessGrades.includes(g.id)}
