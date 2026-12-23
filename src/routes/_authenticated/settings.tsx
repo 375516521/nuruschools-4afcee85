@@ -591,18 +591,40 @@ function SettingsInner() {
     },
   });
 
+    const selectedPerson = (hoiPeople ?? []).find((p) => p.id === accessUser);
+  const isSelectedHoi = selectedPerson?.role === "hoi";
+  const assignableModules = (isSelectedHoi ? HOI_MODULES : TEACHER_MODULES).map((m) => m.key);
+
   const callStaffAccess = useServerFn(updateStaffAccess);
   const saveAccess = useMutation({
     mutationFn: async () => {
       const target = (hoiSchool || schoolId)!;
       if (!accessUser) throw new Error("Choose the staff member first.");
-      if (accessGrades.length === 0) throw new Error("Select at least one grade for this member of staff.");
-      if (accessModules.length === 0) throw new Error("Select at least one module for this member of staff.");
+      if (!isSelectedHoi && accessGrades.length === 0) {
+        throw new Error("Select at least one grade for this teacher.");
+      }
+      if (accessModules.length === 0) {
+        throw new Error("Select at least one module for this member of staff.");
+      }
       return callStaffAccess({
-        data: { user_id: accessUser, school_id: target, grade_ids: accessGrades, modules: accessModules },
+        data: {
+          user_id: accessUser,
+          school_id: target,
+          grade_ids: accessGrades,
+          modules: accessModules,
+        },
       });
     },
     onSuccess: () => {
+      toast.success("Access rules saved.");
+      qc.invalidateQueries({ queryKey: ["access-existing", accessUser] });
+      qc.invalidateQueries({ queryKey: ["hoi-access"] });
+    },
+    onError: (e: unknown) => {
+      toast.error(e instanceof Error ? e.message : "Could not save access rules.");
+    },
+  });
+
       toast.success("Access rules saved.");
       void qc.invalidateQueries({ queryKey: ["hoi-access"] });
       void qc.invalidateQueries({ queryKey: ["access-people"] });
