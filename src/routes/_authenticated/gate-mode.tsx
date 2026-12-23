@@ -1,28 +1,30 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useRef } from "react";
-import { 
-  Camera, 
-  CheckCircle2, 
-  AlertTriangle, 
-  KeyRound, 
-  WifiOff, 
-  Lock, 
-  Unlock, 
-  UserX, 
+import { useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
   ArrowLeft,
+  Camera,
+  CheckCircle2,
+  KeyRound,
   Loader2,
-  RefreshCw,
-  Clock
+  LogOut,
+  UserX,
+  WifiOff,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell, useSession } from "@/components/AppShell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  admissionNumberFromQr,
+  getNairobiDateTime,
+  startQrCamera,
+} from "@/lib/attendance-utils";
 
 export const Route = createFileRoute("/_authenticated/gate-mode")({
   component: GateModePage,
@@ -35,21 +37,39 @@ interface ScannedStudent {
   adm_no: string;
   first_name: string;
   last_name: string;
+  guardian_name?: string | null;
   guardian_phone?: string | null;
-  passport_photo?: string | null;
+  photo_url?: string | null;
   grades?: { name: string } | null;
+}
+
+interface OfflineGateScan {
+  school_id: string;
+  student_id: string;
+  date: string;
+  type: "gate_in" | "gate_out";
+  time: string;
+  method: "qr" | "pin";
+  location: string;
+  device_name: string;
+}
+
+function readOfflineQueue(): OfflineGateScan[] {
+  try {
+    const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+    return raw ? (JSON.parse(raw) as OfflineGateScan[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 function GateModePage() {
   const { data: session } = useSession();
-  const schoolId = (session?.profile as { school_id?: string } | null)?.school_id ?? null;
+  const navigate = useNavigate();
+  const schoolId = session?.profile?.school_id ?? null;
+  const userId = session?.user?.id ?? null;
   const qc = useQueryClient();
 
-  // Security Lock
-  const [isLocked, setIsLocked] = useState(false);
-  const [unlockPin, setUnlockPin] = useState("");
-
-  // Scan & Form states
   const [activeTab, setActiveTab] = useState<"camera" | "pin">("camera");
   const [manualAdm, setManualAdm] = useState("");
   const [manualPin, setManualPin] = useState("");
@@ -57,13 +77,17 @@ function GateModePage() {
   const [lastScanStatus, setLastScanStatus] = useState<"success" | "duplicate" | "error" | null>(null);
   const [lastScanMessage, setLastScanMessage] = useState("");
   const [scanType, setScanType] = useState<"gate_in" | "gate_out">("gate_in");
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
 
-  // Camera video ref
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [isScanning, setIsScanning] = useState(false);
+  const lastScannedRef = useRef<{ adm: string; at: number }>({ adm: "", at: 0 });
+  const todayStr = getNairobiDateTime().date;
 
-  // Check if today is closed
-  const todayStr = new Date().toISOString().slice(0, 10);
+  useEffect(() => {
+    setPendingOfflineCount(readOfflineQueue().length);
+  }, []);
+
   const { data: dayStatus } = useQuery({
     queryKey: ["attendance-day", schoolId, todayStr],
     enabled: !!schoolId,
@@ -80,8 +104,27 @@ function GateModePage() {
 
   const isDayClosed = dayStatus?.status === "closed";
 
-  // Check today's arrival for duplicate prevention
-  async function checkTodayArrival(studentId: string, type: "gate_in" | "gate_out") {
+  const { data: todayLogs = [] } = useQuery({
+    queryKey: ["gate-logs", schoolId, todayStr],
+    enabled: !!schoolId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("attendance_logs")
+        .select("id, student_id, type, time, method, students(first_name, last_name, adm_no)")
+        .eq("school_id", schoolId!)
+        .eq("date", todayStr)
+        .in("type", ["gate_in", "gate_out"])
+        .order("time", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const arrivedCount = todayLogs.filter((l) => l.type === "gate_in").length;
+  const exitedCount = todayLogs.filter((l) => l.type === "gate_out").length;
+
+  async function checkTodayScan(studentId: string, type: "gate_in" | "gate_out") {
     if (!schoolId) return null;
     const { data } = await supabase
       .from("attendance_logs")
@@ -94,329 +137,367 @@ function GateModePage() {
     return data;
   }
 
-  // Record Attendance Mutation
   const recordAttendance = useMutation({
-    mutationFn: async ({ student, method, recordedTime }: { student: ScannedStudent; method: "qr" | "pin"; recordedTime?: string }) => {
+    mutationFn: async ({
+      student,
+      method,
+    }: {
+      student: ScannedStudent;
+      method: "qr" | "pin";
+    }) => {
+      if (!schoolId) throw new Error("No school selected for this account.");
       if (isDayClosed) throw new Error("Attendance for today is officially closed.");
 
-      const nowTime = recordedTime || new Date().toTimeString().slice(0, 8);
+      const { date, time } = getNairobiDateTime();
 
-      // Check for duplicate scan today
-      const existing = await checkTodayArrival(student.id, scanType);
-      if (existing) {
-        setLastScanStatus("duplicate");
-        setLastScanMessage(`Already ${scanType === "gate_in" ? "arrived" : "exited"} at ${existing.time.slice(0, 5)} today.`);
-        return { duplicate: true };
-      }
-
-      // Offline check
       if (!navigator.onLine) {
-        const item = {
+        const item: OfflineGateScan = {
           school_id: schoolId,
           student_id: student.id,
-          date: todayStr,
+          date,
           type: scanType,
-          time: nowTime,
+          time,
           method,
           location: "Main Gate",
-          device_name: navigator.userAgent.slice(0, 30),
+          device_name: navigator.userAgent.slice(0, 40),
         };
-        const cached = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]");
-        cached.push(item);
-        localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(cached));
-
+        const queue = readOfflineQueue();
+        const alreadyQueued = queue.some(
+          (q) => q.student_id === student.id && q.date === date && q.type === scanType,
+        );
+        if (alreadyQueued) {
+          setLastScanStatus("duplicate");
+          setLastScanMessage("Already queued offline for today.");
+          return { duplicate: true };
+        }
+        queue.push(item);
+        localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+        setPendingOfflineCount(queue.length);
         setLastScanStatus("success");
-        setLastScanMessage(`${student.first_name} marked (Saved offline - will sync)`);
+        setLastScanMessage(`${student.first_name} saved offline — will sync when online.`);
         toast.info("Saved offline. Will sync automatically when connected.");
         return { offline: true };
       }
 
-      // Online insertion
+      const existing = await checkTodayScan(student.id, scanType);
+      if (existing) {
+        setLastScanStatus("duplicate");
+        setLastScanMessage(
+          `Already ${scanType === "gate_in" ? "arrived" : "exited"} at ${existing.time.slice(0, 5)} today.`,
+        );
+        return { duplicate: true };
+      }
+
       const { error } = await supabase.from("attendance_logs").insert({
-        school_id: schoolId!,
+        school_id: schoolId,
         student_id: student.id,
-        date: todayStr,
+        date,
         type: scanType,
-        time: nowTime,
+        time,
         method,
         location: "Main Gate",
+        recorded_by: userId,
         device_name: "Web Terminal",
       });
-
       if (error) throw error;
 
-      // Log notification
       if (student.guardian_phone) {
-        const timeFormatted = new Date().toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" });
-        const text = scanType === "gate_in"
-          ? `Hello, ${student.first_name} ${student.last_name} (ADM ${student.adm_no}) arrived at school at ${timeFormatted} today. - Karlisoft`
-          : `Hello, ${student.first_name} ${student.last_name} (ADM ${student.adm_no}) left school at ${timeFormatted} today. - Karlisoft`;
+        const timeShort = time.slice(0, 5);
+        const text =
+          scanType === "gate_in"
+            ? `Hello, ${student.first_name} ${student.last_name} (ADM ${student.adm_no}) arrived at school at ${timeShort} today.`
+            : `Hello, ${student.first_name} ${student.last_name} (ADM ${student.adm_no}) left school at ${timeShort} today.`;
 
         await supabase.from("sms_logs").insert({
-          school_id: schoolId!,
+          school_id: schoolId,
           student_id: student.id,
+          recipient_phone: student.guardian_phone,
           parent_phone: student.guardian_phone,
+          recipient_name: student.guardian_name ?? null,
           message: text,
-          channel: "sms",
+          category: "reminder",
+          units: 1,
           status: "sent",
+          sent_by: userId,
         });
       }
 
       setLastScanStatus("success");
-      setLastScanMessage(`${student.first_name} marked successfully at ${nowTime.slice(0, 5)}!`);
+      setLastScanMessage(
+        `${student.first_name} ${scanType === "gate_in" ? "arrived" : "exited"} at ${time.slice(0, 5)}.`,
+      );
       return { success: true };
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["attendance-day", schoolId] });
+      qc.invalidateQueries({ queryKey: ["attendance-day", schoolId, todayStr] });
+      qc.invalidateQueries({ queryKey: ["gate-logs", schoolId, todayStr] });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Failed to record scan.";
       setLastScanStatus("error");
-      setLastScanMessage(err.message || "Failed to record scan.");
-      toast.error(err.message);
-    }
+      setLastScanMessage(msg);
+      toast.error(msg);
+    },
   });
 
-  // Verify and load student by ADM No
-  async function handleVerifyAdm(adm: string, pinCheck?: string) {
+  async function handleVerifyAdm(rawAdm: string, pinCheck?: string) {
     if (!schoolId) return;
-    const cleanAdm = adm.trim();
+    const cleanAdm = admissionNumberFromQr(rawAdm);
     if (!cleanAdm) return;
 
     const { data: student, error } = await supabase
       .from("students")
-      .select("id, adm_no, first_name, last_name, guardian_phone, passport_photo, grades(name)")
+      .select("id, adm_no, first_name, last_name, guardian_name, guardian_phone, photo_url, grades(name)")
       .eq("school_id", schoolId)
       .ilike("adm_no", cleanAdm)
       .maybeSingle();
 
     if (error || !student) {
+      setCurrentStudent(null);
       setLastScanStatus("error");
       setLastScanMessage(`No student found with ADM No: ${cleanAdm}`);
       return;
     }
 
-    // Verify PIN if entered (last 4 digits of parent phone)
     if (pinCheck !== undefined) {
-      const phoneDigits = (student.guardian_phone || "").replace(/\D/g, "");
+      const phoneDigits = (student.guardian_phone ?? "").replace(/\D/g, "");
       const expectedPin = phoneDigits.slice(-4);
-      if (expectedPin && pinCheck !== expectedPin) {
+      if (!expectedPin || pinCheck !== expectedPin) {
         setLastScanStatus("error");
-        setLastScanMessage("Incorrect PIN. Must be last 4 digits of parent phone.");
+        setLastScanMessage("Incorrect PIN. Use the last 4 digits of the guardian phone.");
         return;
       }
     }
 
-    setCurrentStudent(student);
-    recordAttendance.mutate({ student, method: pinCheck ? "pin" : "qr" });
+    setCurrentStudent(student as ScannedStudent);
+    recordAttendance.mutate({
+      student: student as ScannedStudent,
+      method: pinCheck !== undefined ? "pin" : "qr",
+    });
+    if (pinCheck !== undefined) {
+      setManualAdm("");
+      setManualPin("");
+    }
   }
 
-  // Camera scanner with BarcodeDetector fallback
   useEffect(() => {
-    if (activeTab !== "camera" || isLocked || isDayClosed) return;
+    if (activeTab !== "camera" || isDayClosed || !videoRef.current) return;
+    let stop: (() => void) | null = null;
+    let active = true;
+    setCameraError(null);
 
-    let stream: MediaStream | null = null;
-    let interval: any = null;
-
-    async function startCamera() {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play();
-          setIsScanning(true);
-
-          if ("BarcodeDetector" in window) {
-            const detector = new (window as any).BarcodeDetector({ formats: ["qr_code"] });
-            interval = setInterval(async () => {
-              if (videoRef.current && videoRef.current.readyState >= 2) {
-                try {
-                  const codes = await detector.detect(videoRef.current);
-                  if (codes.length > 0) {
-                    const rawVal = codes[0].rawValue;
-                    // Extract adm_no from URL or direct value
-                    const adm = rawVal.includes("/verify/") ? rawVal.split("/verify/")[1] : rawVal;
-                    if (adm) {
-                      handleVerifyAdm(decodeURIComponent(adm));
-                    }
-                  }
-                } catch (_) {}
-              }
-            }, 600);
-          }
-        }
-      } catch (e) {
-        setIsScanning(false);
+    startQrCamera(videoRef.current, (rawValue) => {
+      const adm = admissionNumberFromQr(rawValue);
+      const now = Date.now();
+      if (!adm) return;
+      if (lastScannedRef.current.adm === adm && now - lastScannedRef.current.at < 4000) {
+        return;
       }
-    }
-
-    startCamera();
+      lastScannedRef.current = { adm, at: now };
+      void handleVerifyAdm(adm);
+    })
+      .then((cleanup) => {
+        if (!active) cleanup();
+        else stop = cleanup;
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setCameraError(
+            err instanceof Error
+              ? err.message
+              : "Could not start the camera. Use ADM + PIN instead.",
+          );
+        }
+      });
 
     return () => {
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-      if (interval) clearInterval(interval);
+      active = false;
+      if (stop) stop();
     };
-  }, [activeTab, isLocked, isDayClosed]);
+  }, [activeTab, isDayClosed, schoolId, scanType]);
 
-  // Sync offline queue when coming back online
   useEffect(() => {
     async function syncOffline() {
       if (!navigator.onLine || !schoolId) return;
-      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-      if (!raw) return;
-      const queue = JSON.parse(raw);
+      const queue = readOfflineQueue();
       if (queue.length === 0) return;
 
       const { error } = await supabase.from("attendance_logs").insert(queue);
       if (!error) {
         localStorage.removeItem(OFFLINE_QUEUE_KEY);
-        toast.success(`Synced ${queue.length} offline attendance records.`);
+        setPendingOfflineCount(0);
+        toast.success(`Synced ${queue.length} offline gate scan(s).`);
+        qc.invalidateQueries({ queryKey: ["gate-logs", schoolId, todayStr] });
       }
     }
 
     window.addEventListener("online", syncOffline);
-    syncOffline();
+    void syncOffline();
     return () => window.removeEventListener("online", syncOffline);
-  }, [schoolId]);
+  }, [schoolId, qc, todayStr]);
 
-  if (isLocked) {
-    return (
-      <AppShell title="Gate Mode (Locked)">
-        <div className="mx-auto flex min-h-[60vh] max-w-sm flex-col items-center justify-center text-center">
-          <Lock className="size-12 text-primary" />
-          <h2 className="mt-3 font-display text-lg font-bold">Terminal Locked</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Enter teacher PIN to resume gate scanning.</p>
-          <div className="mt-4 flex w-full gap-2">
-            <Input
-              type="password"
-              placeholder="Enter PIN (e.g. 1234)"
-              value={unlockPin}
-              onChange={(e) => setUnlockPin(e.target.value)}
-            />
-            <Button onClick={() => { if (unlockPin) setIsLocked(false); }}>
-              <Unlock className="size-4 mr-1" /> Unlock
-            </Button>
-          </div>
-        </div>
-      </AppShell>
-    );
+  async function handleLockAndSignOut() {
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
   }
 
   return (
     <AppShell title="Gate Mode Terminal">
       <div className="mx-auto max-w-2xl space-y-4">
-        {/* Header Bar */}
-        <div className="flex items-center justify-between gap-2 border-b pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
           <Link to="/attendance">
             <Button variant="ghost" size="sm">
               <ArrowLeft className="mr-1 size-4" /> Exit Gate Mode
             </Button>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant={scanType === "gate_in" ? "default" : "outline"}
               onClick={() => setScanType("gate_in")}
             >
-              Gate In (Arrival)
+              Gate In
             </Button>
             <Button
               size="sm"
               variant={scanType === "gate_out" ? "default" : "outline"}
               onClick={() => setScanType("gate_out")}
             >
-              Gate Out (Exit)
+              Gate Out
             </Button>
-            <Button variant="outline" size="icon" onClick={() => setIsLocked(true)} title="Lock Gate">
-              <Lock className="size-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleLockAndSignOut}
+              title="Sign out to lock this terminal"
+            >
+              <LogOut className="mr-1 size-4" /> Lock / Sign Out
             </Button>
           </div>
         </div>
 
-        {/* Day Closed Notice */}
-        {isDayClosed ? (
-          <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-center text-destructive">
-            <p className="font-semibold">Today's Attendance is Officially Closed</p>
-            <p className="text-xs">Reopen the day from the Attendance Dashboard if you need to record late arrivals.</p>
+        {pendingOfflineCount > 0 ? (
+          <div className="flex items-center gap-2 rounded-lg border border-border bg-muted p-3 text-xs">
+            <WifiOff className="size-4 text-muted-foreground" />
+            <span>{pendingOfflineCount} offline scan(s) waiting to sync.</span>
           </div>
         ) : null}
 
-        {/* Big Status Display */}
-        {currentStudent ? (
-          <Card className={`border-2 text-center p-4 transition-colors ${
-            lastScanStatus === "success" 
-              ? "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20" 
-              : lastScanStatus === "duplicate" 
-              ? "border-amber-500 bg-amber-50/50 dark:bg-amber-950/20" 
-              : "border-destructive bg-destructive/10"
-          }`}>
+        {isDayClosed ? (
+          <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-center text-destructive">
+            <p className="font-semibold">Today&apos;s Attendance is Officially Closed</p>
+            <p className="text-xs">Reopen the day from Attendance to record late arrivals.</p>
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-2 gap-3">
+          <Card className="p-3 text-center">
+            <p className="text-xs font-medium uppercase text-muted-foreground">Gate In Today</p>
+            <p className="mt-1 text-2xl font-bold">{arrivedCount}</p>
+          </Card>
+          <Card className="p-3 text-center">
+            <p className="text-xs font-medium uppercase text-muted-foreground">Gate Out Today</p>
+            <p className="mt-1 text-2xl font-bold">{exitedCount}</p>
+          </Card>
+        </div>
+
+        {lastScanStatus ? (
+          <Card
+            className={`border-2 p-4 text-center ${
+              lastScanStatus === "success"
+                ? "border-primary bg-primary/5"
+                : lastScanStatus === "duplicate"
+                  ? "border-secondary bg-secondary/20"
+                  : "border-destructive bg-destructive/10"
+            }`}
+          >
             <CardContent className="space-y-2 pt-2">
               <div className="flex items-center justify-center gap-2">
                 {lastScanStatus === "success" ? (
-                  <CheckCircle2 className="size-8 text-emerald-600" />
+                  <CheckCircle2 className="size-7 text-primary" />
                 ) : lastScanStatus === "duplicate" ? (
-                  <AlertTriangle className="size-8 text-amber-600" />
+                  <AlertTriangle className="size-7 text-foreground" />
                 ) : (
-                  <UserX className="size-8 text-destructive" />
+                  <UserX className="size-7 text-destructive" />
                 )}
-                <span className="font-display text-xl font-bold">
-                  {lastScanStatus === "success" ? "CONFIRMED" : lastScanStatus === "duplicate" ? "DUPLICATE SCAN" : "ERROR"}
+                <span className="font-display text-lg font-bold">
+                  {lastScanStatus === "success"
+                    ? "CONFIRMED"
+                    : lastScanStatus === "duplicate"
+                      ? "DUPLICATE SCAN"
+                      : "ERROR"}
                 </span>
               </div>
 
-              <div className="flex flex-col items-center">
-                {currentStudent.passport_photo ? (
-                  <img src={currentStudent.passport_photo} alt="" className="size-20 rounded-full object-cover border" />
-                ) : (
-                  <div className="flex size-20 items-center justify-center rounded-full bg-secondary text-2xl font-bold">
-                    {currentStudent.first_name[0]}
-                  </div>
-                )}
-                <h3 className="mt-2 text-lg font-bold">{currentStudent.first_name} {currentStudent.last_name}</h3>
-                <p className="text-sm font-medium text-muted-foreground">
-                  ADM: {currentStudent.adm_no} &bull; Class: {currentStudent.grades?.name ?? "General"}
-                </p>
-                <Badge className="mt-2 text-xs" variant={lastScanStatus === "success" ? "default" : "secondary"}>
-                  {lastScanMessage}
-                </Badge>
-              </div>
+              {currentStudent ? (
+                <div className="flex flex-col items-center">
+                  {currentStudent.photo_url ? (
+                    <img
+                      src={currentStudent.photo_url}
+                      alt={`${currentStudent.first_name} ${currentStudent.last_name}`}
+                      className="size-20 rounded-full border object-cover"
+                    />
+                  ) : (
+                    <div className="flex size-20 items-center justify-center rounded-full bg-secondary text-2xl font-bold">
+                      {currentStudent.first_name[0]}
+                    </div>
+                  )}
+                  <h3 className="mt-2 text-lg font-bold">
+                    {currentStudent.first_name} {currentStudent.last_name}
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    ADM: {currentStudent.adm_no} &bull; {currentStudent.grades?.name ?? "General"}
+                  </p>
+                </div>
+              ) : null}
+
+              <Badge variant={lastScanStatus === "error" ? "destructive" : "secondary"}>
+                {lastScanMessage}
+              </Badge>
             </CardContent>
           </Card>
         ) : null}
 
-        {/* Scanning & PIN Tabs */}
         <div className="grid grid-cols-2 gap-2">
           <Button
             variant={activeTab === "camera" ? "default" : "outline"}
             onClick={() => setActiveTab("camera")}
             className="w-full"
           >
-            <Camera className="mr-2 size-4" /> Scan Student QR
+            <Camera className="mr-2 size-4" /> Scan QR
           </Button>
           <Button
             variant={activeTab === "pin" ? "default" : "outline"}
             onClick={() => setActiveTab("pin")}
             className="w-full"
           >
-            <KeyRound className="mr-2 size-4" /> Type Adm + PIN
+            <KeyRound className="mr-2 size-4" /> ADM + PIN
           </Button>
         </div>
 
         {activeTab === "camera" ? (
-          <div className="relative overflow-hidden rounded-xl border bg-black text-center aspect-[4/3] flex items-center justify-center">
-            <video ref={videoRef} className="h-full w-full object-cover" muted playsInline />
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="size-48 rounded-2xl border-4 border-dashed border-emerald-400 opacity-80" />
+          <div className="space-y-2">
+            <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border bg-muted text-center">
+              <video ref={videoRef} className="h-full w-full object-cover" muted playsInline />
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="size-44 rounded-2xl border-4 border-dashed border-primary/80" />
+              </div>
+              <div className="absolute bottom-3 left-0 right-0 bg-background/80 py-1 text-xs font-medium text-foreground">
+                Point camera at student ID card QR code
+              </div>
             </div>
-            <div className="absolute bottom-3 left-0 right-0 bg-black/60 py-1 text-xs text-white">
-              Point camera at student ID card QR code
-            </div>
+            {cameraError ? (
+              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                {cameraError}
+              </div>
+            ) : null}
           </div>
         ) : (
           <Card className="p-4">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleVerifyAdm(manualAdm, manualPin);
+                void handleVerifyAdm(manualAdm, manualPin);
               }}
               className="space-y-3"
             >
@@ -430,7 +511,7 @@ function GateModePage() {
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold">Parent Phone Last 4 Digits (PIN)</label>
+                <label className="text-xs font-semibold">Guardian Phone Last 4 Digits (PIN)</label>
                 <Input
                   type="password"
                   maxLength={4}
@@ -441,12 +522,38 @@ function GateModePage() {
                 />
               </div>
               <Button type="submit" className="w-full" disabled={recordAttendance.isPending}>
-                {recordAttendance.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <CheckCircle2 className="mr-2 size-4" />}
-                Confirm Student Arrival
+                {recordAttendance.isPending ? (
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="mr-2 size-4" />
+                )}
+                Confirm {scanType === "gate_in" ? "Arrival" : "Exit"}
               </Button>
             </form>
           </Card>
         )}
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">
+            Today&apos;s Gate Manifest ({todayLogs.length} scans)
+          </h3>
+          <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-md border p-2 text-xs">
+            {todayLogs.length === 0 ? (
+              <p className="py-4 text-center text-muted-foreground">No gate scans recorded today.</p>
+            ) : (
+              todayLogs.map((l) => (
+                <div key={l.id} className="flex items-center justify-between gap-2 border-b pb-1 last:border-b-0">
+                  <span className="truncate">
+                    {l.students?.first_name} {l.students?.last_name} ({l.students?.adm_no})
+                  </span>
+                  <span className="shrink-0 font-mono text-muted-foreground">
+                    {l.type === "gate_in" ? "In" : "Out"} {l.time.slice(0, 5)}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
       </div>
     </AppShell>
   );
