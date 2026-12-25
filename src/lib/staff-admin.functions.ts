@@ -64,7 +64,7 @@ export const updateStaffAccess = createServerFn({ method: "POST" })
     try {
       return staffAccessSchema.parse(input);
     } catch {
-      throw new Error("Select valid access rules.");
+      throw new Error("Invalid access details. Refresh and try again.");
     }
   })
   .handler(async ({ data, context }) => {
@@ -199,7 +199,6 @@ export const createTeacherAccount = createServerFn({ method: "POST" })
     const username = data.username.trim().toLowerCase();
     const email = data.email?.trim().toLowerCase() || `${username}@school.local`;
 
-    // Check username uniqueness
     const { data: existingUser } = await supabaseAdmin
       .from("profiles")
       .select("id")
@@ -208,7 +207,6 @@ export const createTeacherAccount = createServerFn({ method: "POST" })
 
     if (existingUser) throw new Error("That username is already taken. Please choose another.");
 
-    // Create auth account
     const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
       email,
       password: data.password,
@@ -219,7 +217,7 @@ export const createTeacherAccount = createServerFn({ method: "POST" })
     if (authErr) throw friendlyDbError(authErr.message, "Could not create user account.");
     const newUserId = authData.user.id;
 
-        // Profile, Teacher & Role rows (with error checks + rollback)
+    // Profile, Teacher & Role rows (with error checks + rollback)
     const { error: pErr } = await supabaseAdmin.from("profiles").upsert({
       id: newUserId,
       full_name: data.full_name,
@@ -328,12 +326,22 @@ export const updateTeacherDetails = createServerFn({ method: "POST" })
       full_name: data.full_name,
       phone: data.phone || null,
     };
-    await supabaseAdmin.from("profiles").update(profileUpdates).eq("id", data.teacher_id);
+    const { error: pErr } = await supabaseAdmin
+      .from("profiles")
+      .update(profileUpdates)
+      .eq("id", data.teacher_id);
+    if (pErr) throw friendlyDbError(pErr.message, "Could not update teacher profile.");
 
     const teacherUpdates: Database["public"]["Tables"]["teachers"]["Update"] = {
+      full_name: data.full_name,
+      phone: data.phone || null,
       tsc_number: data.tsc_number || null,
     };
-    await supabaseAdmin.from("teachers").update(teacherUpdates).eq("user_id", data.teacher_id);
+    const { error: tErr } = await supabaseAdmin
+      .from("teachers")
+      .update(teacherUpdates)
+      .eq("user_id", data.teacher_id);
+    if (tErr) throw friendlyDbError(tErr.message, "Could not update teacher details.");
 
     return { ok: true as const };
   });
@@ -411,7 +419,8 @@ export const updateHoiDetails = createServerFn({ method: "POST" })
       full_name: data.full_name,
       phone: data.phone || null,
     };
-    await supabaseAdmin.from("profiles").update(updates).eq("id", data.user_id);
+    const { error } = await supabaseAdmin.from("profiles").update(updates).eq("id", data.user_id);
+    if (error) throw friendlyDbError(error.message, "Could not update HOI details.");
     return { ok: true as const };
   });
 
@@ -425,7 +434,8 @@ export const deleteTeacher = createServerFn({ method: "POST" })
     requireSameSchool(isSuper, isHoi, mySchoolId, data.school_id);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.from("teachers").delete().eq("user_id", data.teacher_id);
+    const { error: tErr } = await supabaseAdmin.from("teachers").delete().eq("user_id", data.teacher_id);
+    if (tErr) throw friendlyDbError(tErr.message, "Could not delete teacher record.");
     await supabaseAdmin.from("user_roles").delete().eq("user_id", data.teacher_id);
     await supabaseAdmin.auth.admin.deleteUser(data.teacher_id);
     return { ok: true as const };
