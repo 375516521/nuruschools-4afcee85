@@ -8,6 +8,14 @@ export type HoiAccess = { grade_ids: string[] | null; modules: string[] | null }
 
 /** Canonical mapping from route paths to school module keys */
 export const ROUTE_MODULE: Record<string, string> = {
+  "/autopilot": "autopilot",
+  "/autopilot/brief": "autopilot",
+  "/autopilot/timetable-healer": "autopilot",
+  "/autopilot/fee-rescue": "autopilot",
+  "/autopilot/early-warning": "autopilot",
+  "/autopilot/workload": "autopilot",
+  "/autopilot/simulator": "autopilot",
+  "/autopilot/settings": "autopilot",
   "/students": "learners",
   "/attendance": "attendance",
   "/id-cards": "id_cards",
@@ -94,6 +102,11 @@ export function useHoiAccess(userId?: string | null) {
 
 /** Routes reserved for school administrators (Super Admin or HOI) */
 export const ADMIN_ROUTES = [
+  "/autopilot/brief",
+  "/autopilot/timetable-healer",
+  "/autopilot/workload",
+  "/autopilot/simulator",
+  "/autopilot/settings",
   "/promotions",
   "/settings",
   "/teachers",
@@ -119,8 +132,9 @@ export function canUseRoute(
     return false;
   }
 
-  // Check if school disabled this module globally
-  const schoolKey = SCHOOL_MODULES.find((m) => m.route === route)?.key;
+  // Check if school disabled this module globally (including Autopilot sub-routes)
+  const mod = ROUTE_MODULE[route];
+  const schoolKey = SCHOOL_MODULES.find((m) => m.route === route)?.key ?? mod;
   if (schoolKey && school?.disabledModules.includes(schoolKey)) {
     return false;
   }
@@ -128,7 +142,11 @@ export function canUseRoute(
   // Dashboard is accessible to all verified school staff
   if (route === "/dashboard") return true;
 
-  const mod = ROUTE_MODULE[route];
+  // Class teachers can always open Early Warning for their own learners
+  if (route === "/autopilot/early-warning" && roles.includes("teacher")) {
+    return true;
+  }
+
   if (!mod && !schoolKey) return true;
 
   const mods = access?.modules ?? null;
