@@ -1,27 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, useRef } from "react";
-import { Loader2, UserPlus, Star, ShieldCheck, Pencil } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Loader2, ShieldCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell, useSession } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { createTeacherAccount, updateTeacherAccess } from "@/lib/staff-admin.functions";
-import { TEACHER_MODULES, useAllowedGrades, useHoiAccess } from "@/lib/access";
-import { logAudit } from "@/lib/audit";
+import { TEACHER_MODULES } from "@/lib/access";
 
 export const Route = createFileRoute("/_authenticated/teachers")({
   component: TeachersPage,
@@ -40,12 +37,17 @@ interface TeacherRow {
   } | null;
 }
 
+const STRONG_PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,72}$/;
+
 function TeachersPage() {
   const { data: session } = useSession();
-  const schoolId = (session?.profile as { school_id?: string } | null)?.school_id ?? null;
+  const schoolId = session?.profile?.school_id ?? null;
   const qc = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
+
   const [editingTeacher, setEditingTeacher] = useState<TeacherRow | null>(null);
+  const [selectedGrades, setSelectedGrades] = useState<string[]>([]);
+  const [selectedModules, setSelectedModules] = useState<string[]>([]);
 
   const callCreate = useServerFn(createTeacherAccount);
   const callUpdateAccess = useServerFn(updateTeacherAccess);
@@ -65,25 +67,57 @@ function TeachersPage() {
     },
   });
 
-  const { data: info } = useQuery({
-    queryKey: ["signatories", schoolId],
+  const { data: grades = [] } = useQuery({
+    queryKey: ["teacher-grades", schoolId],
     enabled: !!schoolId,
     queryFn: async () => {
-      const [{ data: g }, { data: sub }, { data: ct }] = await Promise.all([
-        supabase.from("grades").select("id, name").eq("school_id", schoolId!).order("level_order"),
-        supabase.from("subjects").select("id, name").eq("school_id", schoolId!).order("name"),
-        supabase.from("class_teachers").select("grade_id, stream_id, user_id").eq("school_id", schoolId!),
-      ]);
-      return { grades: g ?? [], subjects: sub ?? [], classTeachers: ct ?? [] };
+      const { data, error } = await supabase
+        .from("grades")
+        .select("id, name")
+        .eq("school_id", schoolId!)
+        .order("level_order");
+      if (error) throw error;
+      return data ?? [];
     },
   });
 
+  useEffect(() => {
+    if (!editingTeacher || !schoolId) return;
+    let active = true;
+    supabase
+      .from("hoi_access")
+      .select("grade_ids, modules")
+      .eq("user_id", editingTeacher.user_id)
+      .eq("school_id", schoolId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active) return;
+        setSelectedGrades((data?.grade_ids as string[] | null) ?? []);
+        setSelectedModules((data?.modules as string[] | null) ?? []);
+      });
+    return () => {
+      active = false;
+    };
+  }, [editingTeacher, schoolId]);
+
   const create = useMutation({
     mutationFn: async (fd: FormData) => {
-      if (!schoolId) throw new Error("No school context");
-      const fullName = String(fd.get("full_name") || "").trim();
-      const username = String(fd.get("username") || "").trim().toLowerCase();
-      const password = String(fd.get("password") || "").trim();
+      if (!schoolId) throw new Error("No school context found.");
+      const fullName = String(fd.get("full_name") ?? "").trim();
+      const username = String(fd.get("username") ?? "").trim().toLowerCase();
+      const password = String(fd.get("password") ?? "");
+
+      if (fullName.length < 2) {
+        throw new Error("Enter the teacher's full name.");
+      }
+      if (!/^[a-z0-9._-]{3,40}$/i.test(username)) {
+        throw new Error("Username: 3–40 chars using letters, numbers, dot, dash, or underscore.");
+      }
+      if (!STRONG_PASSWORD_REGEX.test(password)) {
+        throw new Error(
+          "Password must be 8+ characters with uppercase, lowercase, a number, and a symbol.",
+        );
+      }
 
       return callCreate({
         data: {
@@ -105,9 +139,36 @@ function TeachersPage() {
     onSuccess: () => {
       toast.success("Teacher account created successfully. They can now sign in.");
       formRef.current?.reset();
-      void qc.invalidateQueries({ queryKey: ["t-list"] });
+      void qc.invalidateQueries({ queryKey: ["t-list", schoolId] });
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => {
+      toast.error(e instanceof Error ? e.message : "Could not create teacher account.");
+    },
+  });
+
+  const saveAccess = useMutation({
+    mutationFn: async () => {
+      if (!schoolId || !editingTeacher) throw new Error("No teacher selected.");
+      if (selectedGrades.length === 0) throw new Error("Select at least one grade.");
+      if (selectedModules.length === 0) throw new Error("Select at least one module.");
+
+      return callUpdateAccess({
+        data: {
+          teacher_id: editingTeacher.user_id,
+          school_id: schoolId,
+          grade_ids: selectedGrades,
+          modules: selectedModules,
+        },
+      });
+    },
+    onSuccess: () => {
+      toast.success("Teacher access updated.");
+      setEditingTeacher(null);
+      void qc.invalidateQueries({ queryKey: ["hoi-access"] });
+    },
+    onError: (e: unknown) => {
+      toast.error(e instanceof Error ? e.message : "Could not update teacher access.");
+    },
   });
 
   return (
@@ -123,14 +184,23 @@ function TeachersPage() {
               e.preventDefault();
               create.mutate(new FormData(e.currentTarget));
             }}
-            className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
           >
             <Input name="full_name" placeholder="Full Name" required />
-            <Input name="username" placeholder="Username (e.g. john)" required />
-            <Input name="password" type="password" placeholder="Password (min 8 chars)" required />
-            <div className="sm:col-span-3 flex justify-end">
+            <Input name="username" placeholder="Username (e.g. john.kamau)" required />
+            <Input
+              name="password"
+              type="password"
+              minLength={8}
+              placeholder="Password (Aa1! + 8+ chars)"
+              required
+            />
+            <p className="text-xs text-muted-foreground sm:col-span-3">
+              Password requires 8+ characters with an uppercase letter, lowercase letter, number, and symbol (e.g. Teacher@2026).
+            </p>
+            <div className="flex justify-end sm:col-span-3">
               <Button type="submit" disabled={create.isPending}>
-                {create.isPending ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
+                {create.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
                 Create Teacher
               </Button>
             </div>
@@ -138,11 +208,11 @@ function TeachersPage() {
         </div>
 
         <div className="card-karli p-4 sm:p-6">
-          <h3 className="mb-3 font-semibold text-sm">Active Teachers ({teachers.length})</h3>
+          <h3 className="mb-3 text-sm font-semibold">Active Teachers ({teachers.length})</h3>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[500px]">
+            <table className="w-full min-w-[500px] text-sm">
               <thead>
-                <tr className="border-b text-left text-xs font-semibold text-muted-foreground uppercase">
+                <tr className="border-b text-left text-xs font-semibold uppercase text-muted-foreground">
                   <th className="py-2">Name</th>
                   <th className="py-2">Username</th>
                   <th className="py-2">Phone</th>
@@ -151,18 +221,26 @@ function TeachersPage() {
               </thead>
               <tbody className="divide-y">
                 {isLoading ? (
-                  <tr><td colSpan={4} className="py-6 text-center text-muted-foreground">Loading...</td></tr>
+                  <tr>
+                    <td colSpan={4} className="py-6 text-center text-muted-foreground">
+                      Loading…
+                    </td>
+                  </tr>
                 ) : teachers.length === 0 ? (
-                  <tr><td colSpan={4} className="py-6 text-center text-muted-foreground">No teachers registered yet.</td></tr>
+                  <tr>
+                    <td colSpan={4} className="py-6 text-center text-muted-foreground">
+                      No teachers registered yet.
+                    </td>
+                  </tr>
                 ) : (
                   teachers.map((t) => (
                     <tr key={t.id}>
-                      <td className="py-2.5 font-medium">{t.profiles?.full_name}</td>
-                      <td className="py-2.5 font-mono text-xs">{t.profiles?.username || "—"}</td>
-                      <td className="py-2.5 text-muted-foreground">{t.profiles?.phone || "—"}</td>
+                      <td className="py-2.5 font-medium">{t.profiles?.full_name ?? "Teacher"}</td>
+                      <td className="py-2.5 font-mono text-xs">{t.profiles?.username ?? "—"}</td>
+                      <td className="py-2.5 text-muted-foreground">{t.profiles?.phone ?? "—"}</td>
                       <td className="py-2.5 text-right">
                         <Button size="sm" variant="outline" onClick={() => setEditingTeacher(t)}>
-                          Manage Access
+                          <ShieldCheck className="mr-1.5 size-3.5" /> Manage Access
                         </Button>
                       </td>
                     </tr>
@@ -172,6 +250,84 @@ function TeachersPage() {
             </table>
           </div>
         </div>
+
+        <Dialog open={!!editingTeacher} onOpenChange={(open) => !open && setEditingTeacher(null)}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>
+                Manage Access — {editingTeacher?.profiles?.full_name ?? "Teacher"}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="grid gap-3 py-2 sm:grid-cols-2">
+              <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-md border p-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase text-muted-foreground">Grades</p>
+                  <button
+                    type="button"
+                    className="text-xs text-primary hover:underline"
+                    onClick={() => {
+                      const all = grades.map((g) => g.id);
+                      setSelectedGrades(selectedGrades.length === all.length ? [] : all);
+                    }}
+                  >
+                    {selectedGrades.length === grades.length ? "Clear" : "All"}
+                  </button>
+                </div>
+                {grades.map((g) => (
+                  <label key={g.id} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={selectedGrades.includes(g.id)}
+                      onCheckedChange={(v) =>
+                        setSelectedGrades((prev) =>
+                          v ? [...prev, g.id] : prev.filter((x) => x !== g.id),
+                        )
+                      }
+                    />
+                    {g.name}
+                  </label>
+                ))}
+              </div>
+
+              <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-md border p-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase text-muted-foreground">Modules</p>
+                  <button
+                    type="button"
+                    className="text-xs text-primary hover:underline"
+                    onClick={() => {
+                      const all = TEACHER_MODULES.map((m) => m.key);
+                      setSelectedModules(selectedModules.length === all.length ? [] : all);
+                    }}
+                  >
+                    {selectedModules.length === TEACHER_MODULES.length ? "Clear" : "All"}
+                  </button>
+                </div>
+                {TEACHER_MODULES.map((m) => (
+                  <label key={m.key} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={selectedModules.includes(m.key)}
+                      onCheckedChange={(v) =>
+                        setSelectedModules((prev) =>
+                          v ? [...prev, m.key] : prev.filter((x) => x !== m.key),
+                        )
+                      }
+                    />
+                    {m.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditingTeacher(null)}>
+                Cancel
+              </Button>
+              <Button onClick={() => saveAccess.mutate()} disabled={saveAccess.isPending}>
+                {saveAccess.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+                Save Access
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </AppShell>
   );
