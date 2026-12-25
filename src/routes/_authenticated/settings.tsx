@@ -1137,7 +1137,30 @@ function SettingsInner() {
                 </Button>
               </section>
             ) : null}
-
+            {isAdmin ? (
+              <section className="card-karli p-5">
+                <h2 className="flex items-center gap-2 font-display font-semibold">
+                  <ShieldCheck className="size-4 text-primary" /> Change a staff member&apos;s classes &amp; modules
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {isSuper
+                    ? "Choose which grades and modules each Head of Institution or teacher may work with."
+                    : "Choose which grades and modules each of your teachers may work with."}
+                </p>
+                <div className="mt-3 space-y-2">
+                  <Select value={accessUser} onValueChange={setAccessUser}>
+                    <SelectTrigger>
+                      <SelectValue placeholder={isSuper ? "Head of Institution or teacher" : "Teacher"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(hoiPeople ?? []).map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {(p.full_name || p.email) as string}
+                          {p.role ? ` — ${p.role === "hoi" ? "Head of Institution" : "teacher"}` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                               <div className="grid gap-3 sm:grid-cols-2">
                     <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
                       <div className="flex items-center justify-between">
