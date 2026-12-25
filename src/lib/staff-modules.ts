@@ -1,6 +1,7 @@
 /** Browser-safe canonical module catalogue shared across client and server. */
 export const SCHOOL_MODULES: { key: string; route: string; label: string }[] = [
   { key: "dashboard", route: "/dashboard", label: "Dashboard" },
+  { key: "autopilot", route: "/autopilot", label: "KarliSoft Autopilot" },
   { key: "learners", route: "/students", label: "Learners" },
   { key: "attendance", route: "/attendance", label: "Attendance" },
   { key: "id_cards", route: "/id-cards", label: "ID Card Centre" },
@@ -27,6 +28,7 @@ export const TEACHER_MODULES = SCHOOL_MODULES.filter(
   (m) =>
     ![
       "dashboard",
+      "autopilot",
       "settings",
       "users_schools",
       "promotions",
