@@ -4,8 +4,8 @@ import {
   LayoutDashboard, Users, IdCard, ClipboardList, Wallet, Settings,
   LogOut, GraduationCap, Menu, FileText, ShieldCheck,
   CalendarCheck, BookOpen, Boxes, DollarSign, BarChart3, UserCog,
-  WifiOff, Wifi, CalendarDays, NotebookPen, Settings2, MessageSquare,
-  QrCode, Bus
+  WifiOff, CalendarDays, NotebookPen, Settings2, MessageSquare,
+  QrCode, Bus, Sparkles,
 } from "lucide-react";
 import { useState, useEffect, type ReactNode } from "react";
 
@@ -25,6 +25,7 @@ import { KARLI } from "@/lib/karli";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/autopilot", label: "KarliSoft Autopilot", icon: Sparkles },
   { to: "/students", label: "Learners", icon: Users },
   { to: "/attendance", label: "Attendance", icon: CalendarCheck },
   { to: "/id-cards", label: "ID Card Centre", icon: IdCard },
