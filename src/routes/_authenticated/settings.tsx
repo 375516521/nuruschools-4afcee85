@@ -1213,29 +1213,6 @@ function SettingsInner() {
                       ))}
                     </div>
                   </div>
-
-                        <label key={g.id} className="flex items-center gap-2 text-sm">
-                          <Checkbox
-                            checked={accessGrades.includes(g.id)}
-                            onCheckedChange={(v) => setAccessGrades((prev) => (v ? [...prev, g.id] : prev.filter((x) => x !== g.id)))}
-                          />
-                          {g.name}
-                        </label>
-                      ))}
-                    </div>
-                    <div className="max-h-44 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">Modules</p>
-                      {MODULES.map((m) => (
-                        <label key={m} className="flex items-center gap-2 text-sm capitalize">
-                          <Checkbox
-                            checked={accessModules.includes(m)}
-                            onCheckedChange={(v) => setAccessModules((prev) => (v ? [...prev, m] : prev.filter((x) => x !== m)))}
-                          />
-                          {moduleLabel(m)}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
                   <Button type="button" className="w-full" onClick={() => saveAccess.mutate()} disabled={saveAccess.isPending || !accessUser}>
                     {saveAccess.isPending ? <Loader2 className="size-4 animate-spin" /> : null} Save access rules
                   </Button>
