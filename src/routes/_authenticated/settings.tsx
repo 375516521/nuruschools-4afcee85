@@ -624,13 +624,6 @@ function SettingsInner() {
     },
   });
 
-      toast.success("Access rules saved.");
-      void qc.invalidateQueries({ queryKey: ["hoi-access"] });
-      void qc.invalidateQueries({ queryKey: ["access-people"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
   // ---- M-Pesa & WhatsApp Gateways -----------------------------------------
   const { data: gatewaySettings, isLoading: loadingGateway } = useQuery({
     queryKey: ["school-gateway-settings", schoolId],
